@@ -1,0 +1,550 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Nyan Perfumerie — Handpicked Scents, Delivered</title>
+  <meta name="description" content="Nyan helps perfume lovers in Myanmar find a signature scent. Handpicked, long-lasting perfumes. Cash on Delivery." />
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,500;1,600&family=Jost:wght@300;400;500;600&family=Caveat:wght@500;600;700&family=Bodoni+Moda:ital,opsz,wght@0,6..96,500;0,6..96,700;1,6..96,500&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css?v=3" />
+</head>
+<body>
+
+  <!-- ============ HEADER ============ -->
+  <header class="topbar" id="topbar">
+    <a class="brand" href="#home" aria-label="Nyan Perfumerie home">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 40 40" width="34" height="34" fill="none">
+          <circle cx="20" cy="20" r="19" fill="url(#bg1)" stroke="#c9a45c" stroke-width="1.4"/>
+          <path d="M20 9c5.4 5 8.4 9.4 8.4 14.2a8.4 8.4 0 0 1-16.8 0C11.6 18.4 14.6 14 20 9Z" fill="#35b98d"/>
+          <path d="M20 14v18" stroke="#f4d58d" stroke-width="1.8" stroke-linecap="round"/>
+          <path d="M20 22c2.4-1.8 4.4-2.4 6.2-2.2M20 27c-2.2-1.6-4.2-2.2-6-2" stroke="#0a3528" stroke-width="1.4" stroke-linecap="round"/>
+          <defs><linearGradient id="bg1" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#147a5a"/><stop offset="1" stop-color="#06251c"/></linearGradient></defs>
+        </svg>
+      </span>
+      <span class="brand-text">
+        <span class="brand-name">Nyan</span>
+        <span class="brand-sub">PERFUMERIE</span>
+      </span>
+    </a>
+
+    <nav class="nav" aria-label="Main">
+      <a href="#home">Home</a>
+      <a href="#shop">Shop</a>
+      <a href="#about">About Us</a>
+      <a href="#contact">Contact</a>
+    </nav>
+
+    <button class="cart-btn" id="cartOpen" aria-label="Open your order">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8h12l1 12H5L6 8Z"/><path d="M9 8a3 3 0 0 1 6 0"/></svg>
+      <span class="cart-label">Order</span>
+      <span class="cart-count" id="cartCount">0</span>
+    </button>
+  </header>
+
+  <!-- ============ HERO ============ -->
+  <section class="hero" id="home">
+    <div class="hero-glow" aria-hidden="true"></div>
+    <div class="hero-leaf hero-leaf-1" aria-hidden="true"></div>
+    <div class="hero-leaf hero-leaf-2" aria-hidden="true"></div>
+
+    <div class="hero-copy">
+      <p class="eyebrow reveal"><span class="eyebrow-dot"></span> Handpicked Scents · Myanmar</p>
+      <h1 class="reveal" style="--d:.08s">Find the scent<br />that feels like <em>you.</em></h1>
+      <p class="hero-lead reveal" style="--d:.16s">Nyan brings you a small, carefully chosen collection of perfumes — authentic, long-lasting and delivered to your door.</p>
+      <div class="hero-actions reveal" style="--d:.24s">
+        <a class="btn primary" href="#shop">Shop the Collection
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+        </a>
+        <a class="btn ghost" href="#about">Our Story</a>
+      </div>
+      <ul class="hero-points reveal" style="--d:.32s">
+        <li><span>✦</span> 100% Authentic</li>
+        <li><span>✦</span> Cash on Delivery</li>
+      </ul>
+    </div>
+
+    <div class="hero-art" aria-hidden="true">
+      <div class="float-card fc-main">
+        <img src="assets/p3.jpg" alt="" />
+        <span class="fc-tag">Golden Bloom</span>
+      </div>
+      <div class="float-card fc-top">
+        <img src="assets/p6.jpg" alt="" />
+      </div>
+      <div class="float-card fc-bottom">
+        <img src="assets/p1.jpg" alt="" />
+      </div>
+      <div class="float-chip fc-chip-1">Eau de Parfum</div>
+      <div class="float-chip fc-chip-2">Long-lasting</div>
+      <div class="float-ring"></div>
+      <span class="spark sp-1">✦</span>
+      <span class="spark sp-2">✦</span>
+      <span class="spark sp-3">✦</span>
+      <span class="spark sp-4">✧</span>
+    </div>
+  </section>
+
+  <!-- ============ MARQUEE ============ -->
+  <div class="marquee" aria-hidden="true">
+    <div class="marquee-track">
+      <span>Long-lasting scents</span><i>✦</i><span>Free delivery over 100,000 Ks</span><i>✦</i><span>Cash on Delivery</span><i>✦</i><span>Handpicked &amp; authentic</span><i>✦</i>
+      <span>Long-lasting scents</span><i>✦</i><span>Free delivery over 100,000 Ks</span><i>✦</i><span>Cash on Delivery</span><i>✦</i><span>Handpicked &amp; authentic</span><i>✦</i>
+    </div>
+  </div>
+
+  <!-- ============ SHOP ============ -->
+  <section class="shop section" id="shop">
+    <div class="section-head reveal">
+      <div>
+        <p class="eyebrow dark"><span class="eyebrow-dot"></span> The Collection</p>
+        <h2>Picked for every mood</h2>
+      </div>
+      <p class="section-note">Tap a bottle to see its notes. Add your favourites to the order — pay cash on delivery.</p>
+    </div>
+
+    <div class="shop-tools reveal" style="--d:.08s">
+      <div class="search-wrap" id="searchWrap">
+        <span class="search-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.6 15.6 21 21"/></svg>
+        </span>
+        <input id="searchInput" type="search" placeholder="Search perfume, brand or notes…" autocomplete="off" aria-label="Search perfumes" />
+        <button type="button" id="searchClear" class="search-clear" aria-label="Clear search" hidden>×</button>
+      </div>
+      <div class="chips" id="chips" role="tablist" aria-label="Categories">
+        <button class="chip active" data-cat="all">All</button>
+        <button class="chip" data-cat="floral">Floral</button>
+        <button class="chip" data-cat="fresh">Fresh</button>
+        <button class="chip" data-cat="woody">Woody</button>
+        <button class="chip" data-cat="gift">Gift Set</button>
+      </div>
+    </div>
+
+    <div class="product-grid" id="productGrid"></div>
+
+    <div class="empty-state" id="emptyState" hidden>
+      <div class="empty-glass" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.6 15.6 21 21"/></svg>
+      </div>
+      <h3>No scent found</h3>
+      <p>Try another name or note — for example “rose”, “oud” or “fresh”.</p>
+      <button class="btn primary small" id="resetSearch">Show all perfumes</button>
+    </div>
+  </section>
+
+  <!-- ============ ABOUT ============ -->
+  <section class="about section" id="about">
+    <div class="about-inner">
+      <p class="eyebrow light reveal"><span class="eyebrow-dot"></span> About Us</p>
+      <h2 class="about-statement reveal" style="--d:.06s">Nyan helps perfume lovers across Myanmar find a signature scent that feels like their own — handpicked, authentic and made to last — so you never have to buy blind again.</h2>
+
+      <div class="about-grid">
+        <div class="about-story reveal" style="--d:.12s">
+          <p>We started Nyan with one simple belief: a good perfume should feel personal. Instead of shelves of endless choices, we curate a small collection of scents we truly love — from soft florals to deep, smoky ouds.</p>
+          <p>Every bottle is checked by hand before it leaves us. Then we pack it with care and send it to your door. You pay cash on delivery.</p>
+          <a class="btn light small" href="#shop">Find your signature scent</a>
+        </div>
+
+        <div class="about-proof reveal" style="--d:.2s">
+          <div class="proof-card">
+            <span class="proof-num" data-count="6">0</span>
+            <span class="proof-label">curated scents</span>
+          </div>
+          <div class="proof-card">
+            <span class="proof-num" data-count="100" data-suffix="%">0</span>
+            <span class="proof-label">authentic bottles</span>
+          </div>
+          <div class="proof-card">
+            <span class="proof-num" data-count="24" data-suffix="h">0</span>
+            <span class="proof-label">Same-day delivery in Yangon</span>
+          </div>
+          <div class="proof-card">
+            <span class="proof-num" data-count="240" data-suffix="+">0</span>
+            <span class="proof-label">happy customers</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="about-pillars">
+        <div class="pillar reveal" style="--d:.06s">
+          <span class="pillar-ic">✦</span>
+          <h4>Handpicked</h4>
+          <p>Only scents we would wear ourselves make it into the collection.</p>
+        </div>
+        <div class="pillar reveal" style="--d:.14s">
+          <span class="pillar-ic">✦</span>
+          <h4>Authentic</h4>
+          <p>Every bottle is checked by hand for quality and freshness.</p>
+        </div>
+        <div class="pillar reveal" style="--d:.22s">
+          <span class="pillar-ic">✦</span>
+          <h4>Delivered with care</h4>
+          <p>Carefully wrapped parcels to your door — pay cash on delivery.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ CONTACT / FOOTER ============ -->
+  <footer class="footer" id="contact">
+    <div class="footer-inner">
+      <div class="footer-brand">
+        <span class="brand-name">Nyan</span>
+        <span class="brand-sub">PERFUMERIE</span>
+        <p>Handpicked perfumes, delivered across Myanmar.</p>
+      </div>
+      <div class="footer-col">
+        <h5>Contact</h5>
+        <p>Viber / Phone: <a href="tel:+959000000000">09-000-000-000</a></p>
+        <p>Yangon, Myanmar</p>
+        <p>Open daily · 9:00 – 20:00</p>
+      </div>
+      <div class="footer-col">
+        <h5>Payment &amp; Delivery</h5>
+        <p>Cash on Delivery</p>
+        <p>Free delivery over 100,000 Ks</p>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <span>© <span id="year"></span> Nyan Perfumerie. All rights reserved.</span>
+      <span>Made with care in Myanmar</span>
+    </div>
+  </footer>
+
+  <!-- ============ PRODUCT DETAIL MODAL ============ -->
+  <div class="modal-backdrop" id="productModal" hidden>
+    <div class="detail-card" role="dialog" aria-modal="true" aria-labelledby="detailName">
+      <button class="close-x" id="closeDetail" aria-label="Close details">×</button>
+      <div class="detail-media">
+        <img id="detailImg" src="" alt="" />
+        <span class="detail-badge" id="detailCat"></span>
+      </div>
+      <div class="detail-info">
+        <p class="detail-brand">NYAN <span>·</span> <span id="detailCat2"></span></p>
+        <h2 id="detailName"></h2>
+        <p class="detail-notes" id="detailNotes"></p>
+        <p class="detail-desc" id="detailDesc"></p>
+        <ul class="detail-meta">
+          <li><span>Size</span><b id="detailSize"></b></li>
+          <li><span>Type</span><b id="detailType"></b></li>
+          <li><span>Longevity</span><b id="detailLong"></b></li>
+        </ul>
+        <div class="detail-buy">
+          <div class="qty" aria-label="Quantity">
+            <button type="button" id="dQtyMinus" aria-label="Less">−</button>
+            <span id="dQty">1</span>
+            <button type="button" id="dQtyPlus" aria-label="More">+</button>
+          </div>
+          <div class="detail-price" id="detailPrice"></div>
+        </div>
+        <button class="btn primary wide" id="detailAdd">Add to Order</button>
+        <p class="detail-hint">Cash on Delivery at checkout.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ CART DRAWER ============ -->
+  <div class="drawer-backdrop" id="drawerBackdrop"></div>
+  <aside class="cart-drawer" id="cartDrawer" aria-label="Your order" aria-hidden="true">
+    <div class="cart-head">
+      <div>
+        <p class="eyebrow dark"><span class="eyebrow-dot"></span> Your Selection</p>
+        <h3>Order Bag</h3>
+      </div>
+      <button class="close-x" id="closeCart" aria-label="Close order bag">×</button>
+    </div>
+    <div class="cart-items" id="cartItems"></div>
+    <div class="cart-empty" id="cartEmpty">
+      <div class="cart-empty-ic" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8h12l1 12H5L6 8Z"/><path d="M9 8a3 3 0 0 1 6 0"/></svg>
+      </div>
+      <p>Your order bag is empty.</p>
+      <button class="btn primary small" id="emptyShopBtn">Browse Perfumes</button>
+    </div>
+    <div class="cart-foot" id="cartFoot">
+      <div class="cart-row"><span>Subtotal</span><b id="cartSubtotal">0 Ks</b></div>
+      <div class="cart-row"><span>Delivery</span><b id="cartDelivery">0 Ks</b></div>
+      <div class="cart-row total"><span>Total</span><b id="cartTotal">0 Ks</b></div>
+      <p class="cart-tip" id="cartTip">Free delivery on orders over 100,000 Ks</p>
+      <button class="btn primary wide" id="toCheckout">Continue to Checkout
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      </button>
+    </div>
+  </aside>
+
+  <!-- ============ CHECKOUT OVERLAY ============ -->
+  <div class="checkout" id="checkout" hidden>
+    <div class="checkout-inner">
+      <div class="checkout-top">
+        <button class="ghost-btn" id="checkoutBack">← Back to order bag</button>
+        <div class="steps" aria-hidden="true">
+          <span class="step active" id="stepDetails">1 · Details</span>
+          <span class="step-line"></span>
+          <span class="step" id="stepConfirm">2 · Confirmed</span>
+        </div>
+      </div>
+
+      <!-- Details step -->
+      <div class="checkout-grid" id="checkoutGrid">
+        <div class="checkout-left">
+
+          <!-- Address -->
+          <div class="panel reveal in">
+            <div class="panel-head">
+              <div class="house-illu" aria-hidden="true">
+                <svg viewBox="0 0 120 120" role="img">
+                  <circle cx="98" cy="22" r="10" fill="#f4d58d"/>
+                  <path d="M96 36l-3-5M108 30l-5-3" stroke="#f4d58d" stroke-width="2.4" stroke-linecap="round"/>
+                  <ellipse cx="20" cy="102" rx="17" ry="9" fill="#35b98d"/>
+                  <ellipse cx="102" cy="103" rx="15" ry="8" fill="#1c9b73"/>
+                  <g class="smoke">
+                    <circle cx="83" cy="24" r="4" fill="#bfe9d5" opacity=".8"/>
+                    <circle cx="88" cy="16" r="5" fill="#bfe9d5" opacity=".55"/>
+                  </g>
+                  <rect x="77" y="34" width="10" height="22" rx="2" fill="#0a3528"/>
+                  <rect x="28" y="56" width="64" height="46" rx="6" fill="#fdfbf5" stroke="#0d4634" stroke-width="2.6"/>
+                  <path d="M16 60 L60 20 L104 60 Z" fill="#147a5a" stroke="#0a3528" stroke-width="3" stroke-linejoin="round"/>
+                  <rect x="52" y="74" width="17" height="28" rx="8" fill="#c9a45c" stroke="#0a3528" stroke-width="2"/>
+                  <circle cx="64.5" cy="89" r="1.7" fill="#06251c"/>
+                  <rect x="34" y="67" width="13" height="13" rx="2.5" fill="#d6f3e5" stroke="#0d4634" stroke-width="2"/>
+                  <rect x="73" y="67" width="13" height="13" rx="2.5" fill="#d6f3e5" stroke="#0d4634" stroke-width="2"/>
+                  <path d="M40.5 67v13M34 73.5h13M79.5 67v13M73 73.5h13" stroke="#0d4634" stroke-width="1.3"/>
+                  <path d="M6 102 H114" stroke="#0d4634" stroke-width="3" stroke-linecap="round"/>
+                </svg>
+              </div>
+              <div>
+                <h3>Delivery Address</h3>
+                <p>Where should we deliver your scent?</p>
+              </div>
+            </div>
+            <form id="addressForm" novalidate>
+              <div class="field-row">
+                <label class="field">
+                  <span>Full name</span>
+                  <input id="fName" type="text" placeholder="e.g. Thiri Aung" autocomplete="name" />
+                </label>
+                <label class="field">
+                  <span>Phone (Viber)</span>
+                  <input id="fPhone" type="tel" placeholder="09-xxx-xxx-xxx" autocomplete="tel" inputmode="tel" />
+                </label>
+              </div>
+              <label class="field">
+                <span>City / Region</span>
+                <div class="select-wrap">
+                  <select id="fRegion">
+                    <option value="">Choose your city</option>
+                    <option>Yangon</option>
+                    <option>Mandalay</option>
+                    <option>Naypyidaw</option>
+                    <option>Bago</option>
+                    <option>Pathein</option>
+                    <option>Mawlamyine</option>
+                    <option>Taunggyi</option>
+                    <option>Other</option>
+                  </select>
+                </div>
+              </label>
+              <label class="field">
+                <span>Street address</span>
+                <textarea id="fAddress" rows="2" placeholder="House no., street, township"></textarea>
+              </label>
+              <label class="field">
+                <span>Note for rider <small>(optional)</small></span>
+                <input id="fNote" type="text" placeholder="e.g. Call before arriving" />
+              </label>
+              <p class="form-error" id="formError" role="alert" hidden></p>
+            </form>
+          </div>
+
+          <!-- Payment -->
+          <div class="panel reveal in">
+            <div class="panel-head plain">
+              <div>
+                <h3>Payment Method</h3>
+                <p>Choose how you would like to pay.</p>
+              </div>
+            </div>
+
+            <div class="pay-options">
+              <label class="pay-card" data-pay="cod">
+                <input type="radio" name="pay" value="cod" />
+                <span class="pay-radio"></span>
+                <span class="pay-info">
+                  <b>Cash on Delivery</b>
+                  <small>Pay our rider when it arrives</small>
+                </span>
+                <span class="pay-logo cod-logo" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="5.5" cy="17" r="2.6"/><circle cx="18.5" cy="17" r="2.6"/><path d="M8.1 17h4.5l3-9h2.7l1.2 5.4"/><path d="M12 12h4.5"/></svg>
+                </span>
+              </label>
+            </div>
+
+            <!-- COD detail -->
+            <div class="pay-detail cod-detail" id="payCod" hidden>
+              <div class="scooter-stage">
+                <svg class="scooter" viewBox="0 0 280 160" role="img" aria-label="Delivery scooter">
+                  <ellipse cx="140" cy="146" rx="112" ry="8" fill="rgba(6,37,28,.12)"/>
+                  <g class="speed" stroke="#1c9b73" stroke-width="4" stroke-linecap="round">
+                    <line x1="2" y1="66" x2="30" y2="66"/>
+                    <line x1="-2" y1="86" x2="20" y2="86"/>
+                    <line x1="8" y1="106" x2="28" y2="106"/>
+                  </g>
+                  <rect x="26" y="32" width="56" height="46" rx="9" fill="#0f5a43" stroke="#c9a45c" stroke-width="3"/>
+                  <path d="M26 46 H82" stroke="#c9a45c" stroke-width="3"/>
+                  <text x="54" y="69" text-anchor="middle" font-size="16" font-weight="700" fill="#f4d58d" font-family="Cormorant Garamond, serif">Nyan</text>
+                  <rect x="42" y="74" width="62" height="32" rx="14" fill="#147a5a"/>
+                  <rect x="46" y="62" width="62" height="14" rx="7" fill="#12241e"/>
+                  <path d="M92 100 H156 L172 92 H182 V104 H92 Z" fill="#0d4634"/>
+                  <path d="M182 62 L198 104" stroke="#0a3528" stroke-width="11" stroke-linecap="round"/>
+                  <path d="M176 102 A30 30 0 0 1 232 102" fill="none" stroke="#147a5a" stroke-width="8" stroke-linecap="round"/>
+                  <path d="M168 60 L196 56" stroke="#c9a45c" stroke-width="6" stroke-linecap="round"/>
+                  <circle cx="200" cy="79" r="6" fill="#f4d58d" stroke="#0a3528" stroke-width="2"/>
+                  <path d="M116 82 L144 94" stroke="#12241e" stroke-width="12" stroke-linecap="round"/>
+                  <path d="M144 94 L151 104" stroke="#12241e" stroke-width="10" stroke-linecap="round"/>
+                  <path d="M112 86 C110 66 122 54 136 52 C144 62 144 76 140 84 Z" fill="#1c9b73"/>
+                  <path d="M136 62 L182 60" stroke="#1c9b73" stroke-width="9" stroke-linecap="round"/>
+                  <circle cx="184" cy="60" r="5" fill="#f1c9a5"/>
+                  <circle cx="146" cy="38" r="13" fill="#f1c9a5"/>
+                  <path d="M131 38 C131 22 160 20 161 38 Z" fill="#0a3528"/>
+                  <path d="M159 41 L151 41" stroke="#0a3528" stroke-width="4" stroke-linecap="round"/>
+                  <g class="wheel">
+                    <circle cx="70" cy="116" r="22" fill="#12241e"/>
+                    <circle cx="70" cy="116" r="10" fill="#c9a45c"/>
+                    <path d="M70 94 V104 M70 128 V138 M48 116 H58 M82 116 H92" stroke="#d6f3e5" stroke-width="3"/>
+                  </g>
+                  <g class="wheel">
+                    <circle cx="208" cy="116" r="22" fill="#12241e"/>
+                    <circle cx="208" cy="116" r="10" fill="#c9a45c"/>
+                    <path d="M208 94 V104 M208 128 V138 M186 116 H196 M220 116 H230" stroke="#d6f3e5" stroke-width="3"/>
+                  </g>
+                </svg>
+                <div class="scooter-road" aria-hidden="true"></div>
+              </div>
+              <div class="pay-text">
+                <h4>Pay the rider in cash</h4>
+                <p>Our rider will bring your parcel to your door. Check the items, then pay <b id="codAmount">0 Ks</b> in cash. Please keep the exact amount ready.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Receipt -->
+        <aside class="checkout-right">
+          <div class="receipt">
+            <span class="receipt-tape" aria-hidden="true"></span>
+            <div class="receipt-head">
+              <span class="receipt-logo">Nyan</span>
+              <small>ORDER SUMMARY</small>
+              <span class="receipt-date" id="receiptDate"></span>
+            </div>
+            <div class="receipt-items" id="receiptItems"></div>
+            <div class="receipt-totals">
+              <div><span>Subtotal</span><b id="receiptSubtotal">0 Ks</b></div>
+              <div><span>Delivery</span><b id="receiptDelivery">0 Ks</b></div>
+              <div class="grand"><span>Total</span><b id="receiptTotal">0 Ks</b></div>
+            </div>
+            <div class="receipt-pay" id="receiptPay">Payment: choose below</div>
+            <div class="receipt-thanks">Thank you for choosing Nyan ♡</div>
+            <div class="receipt-stamp" aria-hidden="true">NYAN<br /><small>PERFUMERIE</small></div>
+            <button class="btn primary wide" id="placeOrder">Place Order
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+            </button>
+          </div>
+        </aside>
+      </div>
+
+      <!-- Confirmed step -->
+      <div class="confirm" id="confirm" hidden>
+        <div class="confirm-card">
+          <div class="tick-wrap" aria-hidden="true">
+            <svg viewBox="0 0 80 80" width="86" height="86">
+              <circle class="tick-circle" cx="40" cy="40" r="35" fill="none" stroke="#1c9b73" stroke-width="4" stroke-linecap="round"/>
+              <path class="tick-check" d="M24 41 L35 52 L57 29" fill="none" stroke="#1c9b73" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+          <h2>Order Confirmed!</h2>
+          <p class="confirm-meta">Invoice <b id="orderNo">—</b> · <span id="confirmPay"></span></p>
+          <p class="confirm-msg" id="confirmMsg"></p>
+
+          <div class="delivery-scene" aria-hidden="true">
+            <div class="scene-sun"></div>
+            <div class="scene-cloud cloud-a"></div>
+            <div class="scene-cloud cloud-b"></div>
+            <svg class="scene-city" viewBox="0 0 800 120" preserveAspectRatio="none">
+              <rect x="20" y="52" width="58" height="68" rx="4" fill="#bfe6d4"/>
+              <rect x="86" y="26" width="48" height="94" rx="4" fill="#a5dcc4"/>
+              <rect x="142" y="66" width="70" height="54" rx="4" fill="#c9ecdc"/>
+              <rect x="222" y="36" width="40" height="84" rx="4" fill="#a5dcc4"/>
+              <rect x="270" y="58" width="64" height="62" rx="4" fill="#bfe6d4"/>
+              <rect x="344" y="18" width="52" height="102" rx="4" fill="#93d2b7"/>
+              <rect x="406" y="62" width="72" height="58" rx="4" fill="#c9ecdc"/>
+              <rect x="488" y="40" width="44" height="80" rx="4" fill="#a5dcc4"/>
+              <rect x="542" y="70" width="66" height="50" rx="4" fill="#bfe6d4"/>
+              <rect x="618" y="30" width="46" height="90" rx="4" fill="#93d2b7"/>
+              <rect x="674" y="56" width="62" height="64" rx="4" fill="#c9ecdc"/>
+              <rect x="744" y="44" width="46" height="76" rx="4" fill="#a5dcc4"/>
+              <g fill="#f4d58d" opacity=".85">
+                <rect x="34" y="62" width="8" height="8" rx="1.5"/><rect x="52" y="62" width="8" height="8" rx="1.5"/>
+                <rect x="98" y="38" width="8" height="8" rx="1.5"/><rect x="112" y="38" width="8" height="8" rx="1.5"/>
+                <rect x="98" y="56" width="8" height="8" rx="1.5"/>
+                <rect x="356" y="32" width="8" height="8" rx="1.5"/><rect x="372" y="32" width="8" height="8" rx="1.5"/>
+                <rect x="356" y="52" width="8" height="8" rx="1.5"/>
+                <rect x="630" y="42" width="8" height="8" rx="1.5"/><rect x="644" y="42" width="8" height="8" rx="1.5"/>
+              </g>
+            </svg>
+            <div class="scene-road">
+              <div class="road-line"></div>
+            </div>
+            <div class="delivery-car">
+              <svg viewBox="0 0 320 160" role="img">
+                <ellipse cx="170" cy="146" rx="130" ry="8" fill="rgba(6,37,28,.16)"/>
+                <g class="speed" stroke="#7bd9b5" stroke-width="4" stroke-linecap="round">
+                  <line x1="4" y1="74" x2="36" y2="74"/>
+                  <line x1="0" y1="94" x2="24" y2="94"/>
+                  <line x1="12" y1="114" x2="34" y2="114"/>
+                </g>
+                <rect x="112" y="16" width="72" height="40" rx="9" fill="#f4d58d" stroke="#c9a45c" stroke-width="3"/>
+                <path d="M140 16 V56 M156 16 V56" stroke="#c9a45c" stroke-width="2.6"/>
+                <rect x="180" y="62" width="14" height="8" rx="2" fill="#0a3528"/>
+                <path d="M42 118 V78 C42 66 50 60 62 60 H198 L232 84 L270 92 C280 95 286 102 286 112 V118 Z" fill="#1c9b73" stroke="#0a3528" stroke-width="3" stroke-linejoin="round"/>
+                <path d="M176 68 H198 L222 86 H176 Z" fill="#d6f3e5" stroke="#0a3528" stroke-width="2.5" stroke-linejoin="round"/>
+                <rect x="64" y="70" width="42" height="20" rx="5" fill="#d6f3e5" stroke="#0a3528" stroke-width="2.5"/>
+                <rect x="120" y="70" width="42" height="20" rx="5" fill="#d6f3e5" stroke="#0a3528" stroke-width="2.5"/>
+                <path d="M66 96 H232" stroke="#0f5a43" stroke-width="3" stroke-linecap="round"/>
+                <circle cx="278" cy="102" r="6" fill="#f4d58d" stroke="#0a3528" stroke-width="2"/>
+                <rect x="40" y="94" width="8" height="8" rx="3" fill="#e2695a"/>
+                <g class="wheel">
+                  <circle cx="96" cy="118" r="24" fill="#12241e"/>
+                  <circle cx="96" cy="118" r="11" fill="#c9a45c"/>
+                  <path d="M96 94 V105 M96 131 V142 M72 118 H83 M109 118 H120" stroke="#d6f3e5" stroke-width="3.2"/>
+                </g>
+                <g class="wheel">
+                  <circle cx="236" cy="118" r="24" fill="#12241e"/>
+                  <circle cx="236" cy="118" r="11" fill="#c9a45c"/>
+                  <path d="M236 94 V105 M236 131 V142 M212 118 H223 M249 118 H260" stroke="#d6f3e5" stroke-width="3.2"/>
+                </g>
+              </svg>
+            </div>
+          </div>
+
+          <div class="confirm-steps" aria-hidden="true">
+            <span class="cstep s1"><i></i>Order confirmed</span>
+            <span class="cstep s2"><i></i>Packed with care</span>
+            <span class="cstep s3"><i></i>On the way</span>
+            <span class="cstep s4"><i></i>Delivered</span>
+          </div>
+
+          <button class="btn primary" id="continueShopping">Continue Shopping</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="app.js?v=5"></script>
+</body>
+</html>

@@ -1,0 +1,695 @@
+/* ==========================================================
+   Nyan Perfumerie — shop logic (vanilla JS)
+   ========================================================== */
+'use strict';
+
+const PRODUCTS = [
+  {
+    id: 'p1', name: 'Lune', cat: 'floral', catLabel: 'Floral',
+    price: 45000, size: '50 ml', type: 'Eau de Parfum', long: '6–8 hours',
+    notes: 'White Musk · Jasmine · Soft Amber',
+    desc: 'A soft, powdery glow for everyday wear. Lune opens with airy white flowers, then settles into warm musk and a trace of amber — calm, clean and quietly memorable.',
+    img: 'assets/p1.jpg'
+  },
+  {
+    id: 'p2', name: 'Elorea GIT', cat: 'floral', catLabel: 'Floral',
+    price: 62000, size: '50 ml', type: 'Eau de Parfum', long: '7–9 hours',
+    notes: 'Peony · Rose · Sandalwood',
+    desc: 'A full bouquet of pink peony and rose carried on creamy sandalwood. Romantic and bright at first, then smooth and elegant for the rest of the day.',
+    img: 'assets/p2.jpg'
+  },
+  {
+    id: 'p3', name: 'Golden Bloom', cat: 'floral', catLabel: 'Floral',
+    price: 85000, size: '50 ml', type: 'Extrait de Parfum', long: '10–12 hours',
+    notes: 'White Floral · Honey · Vanilla',
+    desc: 'A jewel-like bottle for a jewel-like scent. Rich white florals melt into golden honey and soft vanilla — sweet, luxurious and long-lasting for special evenings.',
+    img: 'assets/p3.jpg'
+  },
+  {
+    id: 'p4', name: 'Maison Oud Set', cat: 'gift', catLabel: 'Gift Set',
+    price: 190000, size: '4 × 35 ml', type: 'Gift Set', long: '8–12 hours',
+    notes: 'Oud · Saffron · Rose · Amber',
+    desc: 'Four signature scents in one gift box: smoky Oud, warm Saffron, velvet Rose and golden Amber. A ready-to-give set for someone who loves to change their mood with a scent.',
+    img: 'assets/p4.jpg'
+  },
+  {
+    id: 'p5', name: 'Froid Tranchant', cat: 'fresh', catLabel: 'Fresh',
+    price: 98000, size: '100 ml', type: 'Eau de Parfum', long: '8–10 hours',
+    notes: 'Bergamot · Sea Salt · Vetiver',
+    desc: 'Cool, crisp and sharp like winter air. Bright bergamot and sea salt sparkle over dry vetiver — a clean, confident scent for hot days and busy offices.',
+    img: 'assets/p5.jpg'
+  },
+  {
+    id: 'p6', name: 'Emerald Royale', cat: 'woody', catLabel: 'Woody',
+    price: 115000, size: '75 ml', type: 'Extrait de Parfum', long: '12+ hours',
+    notes: 'Oud · Patchouli · Green Amber',
+    desc: 'Our deepest scent. Dark oud and earthy patchouli are wrapped in green amber for a bold, regal trail. One or two sprays are enough for the whole day.',
+    img: 'assets/p6.jpg'
+  }
+];
+
+const DELIVERY_FEE = 3000;
+const FREE_FROM = 100000;
+
+const state = {
+  cart: loadCart(),
+  filter: 'all',
+  query: '',
+  detailId: null,
+  detailQty: 1,
+  pay: ''
+};
+
+/* ---------- helpers ---------- */
+const $ = (sel) => document.querySelector(sel);
+const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+const money = (n) => n.toLocaleString('en-US') + ' Ks';
+const findProduct = (id) => PRODUCTS.find((p) => p.id === id);
+const stockOf = (p) => (typeof p.stock === 'number' ? p.stock : 20);
+const maxQtyFor = (p) => Math.max(0, Math.min(20, stockOf(p)));
+
+async function loadProducts() {
+  try {
+    const res = await fetch('/api/products', { cache: 'no-store' });
+    if (!res.ok) return;
+    const data = await res.json();
+    if (!data.ok || !Array.isArray(data.products) || !data.products.length) return;
+    PRODUCTS.splice(0, PRODUCTS.length, ...data.products);
+    // drop items that are sold out, and clamp quantities to stock
+    Object.keys(state.cart).forEach((id) => {
+      const p = findProduct(id);
+      if (!p || maxQtyFor(p) < 1) { delete state.cart[id]; return; }
+      if (state.cart[id] > maxQtyFor(p)) state.cart[id] = maxQtyFor(p);
+    });
+    saveCart();
+  } catch (e) { /* keep the built-in list */ }
+}
+
+function loadCart() {
+  try {
+    const raw = JSON.parse(localStorage.getItem('nyan-cart') || '{}');
+    const clean = {};
+    Object.keys(raw).forEach((id) => {
+      if (findProduct(id) && raw[id] > 0) clean[id] = Math.min(20, Math.floor(raw[id]));
+    });
+    return clean;
+  } catch (e) { return {}; }
+}
+function saveCart() {
+  try { localStorage.setItem('nyan-cart', JSON.stringify(state.cart)); } catch (e) {}
+}
+function cartCount() {
+  return Object.values(state.cart).reduce((a, b) => a + b, 0);
+}
+function cartSubtotal() {
+  return Object.entries(state.cart).reduce((sum, [id, qty]) => sum + findProduct(id).price * qty, 0);
+}
+function deliveryFeeFor(subtotal) {
+  if (subtotal <= 0) return 0;
+  return subtotal >= FREE_FROM ? 0 : DELIVERY_FEE;
+}
+
+let toastTimer = null;
+function toast(msg) {
+  const el = $('#toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+}
+
+function lockScroll() {
+  const anyOpen = !$('#productModal').hidden || $('#cartDrawer').classList.contains('open') || !$('#checkout').hidden;
+  document.body.classList.toggle('locked', anyOpen);
+}
+
+/* ==========================================================
+   PRODUCT GRID + SEARCH
+   ========================================================== */
+function filteredProducts() {
+  const q = state.query;
+  return PRODUCTS.filter((p) => {
+    const catOk = state.filter === 'all' || p.cat === state.filter;
+    if (!catOk) return false;
+    if (!q) return true;
+    const hay = [p.name, p.catLabel, p.notes, p.type, p.desc, 'nyan'].join(' ').toLowerCase();
+    return q.split(/\s+/).filter(Boolean).every((word) => hay.includes(word));
+  });
+}
+
+function renderProducts(animate) {
+  const grid = $('#productGrid');
+  const list = filteredProducts();
+  const empty = $('#emptyState');
+  grid.innerHTML = list.map((p, i) => `
+    <article class="product-card${maxQtyFor(p) < 1 ? ' sold-out' : ''}" data-id="${p.id}" tabindex="0" role="button" aria-label="View ${p.name}" style="--sd:${Math.min(i * 55, 400)}ms">
+      <div class="card-media">
+        <img src="${p.img}" alt="${p.name} perfume bottle" loading="lazy" />
+        <span class="card-badge">${p.catLabel}</span>
+        ${maxQtyFor(p) < 1
+          ? '<span class="sold-tag">Sold out</span>'
+          : `<button class="card-quick" type="button" data-add="${p.id}" aria-label="Add ${p.name} to order">+</button>`}
+      </div>
+      <div class="card-body">
+        <div class="card-top">
+          <h3>${p.name}</h3>
+          <span class="card-price">${money(p.price)}</span>
+        </div>
+        <p class="card-notes">${p.notes}</p>
+        <p class="card-size">${p.type} · ${p.size}</p>
+      </div>
+    </article>
+  `).join('');
+  empty.hidden = list.length > 0;
+  if (animate) {
+    grid.querySelectorAll('.product-card').forEach((card) => {
+      card.addEventListener('animationend', () => { card.style.animation = 'none'; }, { once: true });
+    });
+  }
+}
+
+function handleSearch(value) {
+  state.query = value.trim().toLowerCase();
+  const wrap = $('#searchWrap');
+  const clearBtn = $('#searchClear');
+  clearBtn.hidden = value.length === 0;
+  wrap.classList.remove('searching');
+  void wrap.offsetWidth;
+  wrap.classList.add('searching');
+  renderProducts(true);
+}
+
+/* ==========================================================
+   PRODUCT DETAIL
+   ========================================================== */
+function openDetail(id) {
+  const p = findProduct(id);
+  if (!p) return;
+  state.detailId = id;
+  state.detailQty = maxQtyFor(p) < 1 ? 0 : 1;
+  $('#detailImg').src = p.img;
+  $('#detailImg').alt = p.name + ' perfume bottle';
+  $('#detailCat').textContent = p.catLabel;
+  $('#detailCat2').textContent = p.catLabel;
+  $('#detailName').textContent = p.name;
+  $('#detailNotes').textContent = p.notes;
+  $('#detailDesc').textContent = p.desc;
+  $('#detailSize').textContent = p.size;
+  $('#detailType').textContent = p.type;
+  $('#detailLong').textContent = p.long;
+  const addBtn = $('#detailAdd');
+  const soldOut = maxQtyFor(p) < 1;
+  addBtn.disabled = soldOut;
+  addBtn.textContent = soldOut ? 'Sold out' : 'Add to Order';
+  const hint = document.querySelector('.detail-hint');
+  if (hint) {
+    const left = maxQtyFor(p);
+    hint.textContent = soldOut
+      ? 'Sold out for now.'
+      : left <= 3 ? `Only ${left} left · Cash on Delivery at checkout.` : 'Cash on Delivery at checkout.';
+  }
+  updateDetailQty();
+  const modal = $('#productModal');
+  modal.hidden = false;
+  const card = modal.querySelector('.detail-card');
+  card.style.animation = 'none';
+  void card.offsetWidth;
+  card.style.animation = '';
+  lockScroll();
+}
+function closeDetail() {
+  $('#productModal').hidden = true;
+  state.detailId = null;
+  lockScroll();
+}
+function updateDetailQty() {
+  const p = findProduct(state.detailId);
+  if (!p) return;
+  const max = maxQtyFor(p);
+  state.detailQty = Math.max(0, Math.min(max, state.detailQty));
+  $('#dQty').textContent = state.detailQty;
+  $('#detailPrice').textContent = money(p.price * state.detailQty);
+  $('#dQtyMinus').disabled = state.detailQty <= 1;
+  $('#dQtyPlus').disabled = state.detailQty >= max;
+}
+
+/* ==========================================================
+   CART
+   ========================================================== */
+function addToCart(id, qty) {
+  const p = findProduct(id);
+  if (!p) return;
+  const max = maxQtyFor(p);
+  if (max < 1) { toast(`${p.name} is sold out`); return; }
+  const want = Math.min(max, (state.cart[id] || 0) + qty);
+  const added = want - (state.cart[id] || 0);
+  if (added < 1) { toast(`Only ${max} of ${p.name} left`); return; }
+  state.cart[id] = want;
+  saveCart();
+  updateCart();
+  const badge = $('#cartCount');
+  badge.classList.remove('bump');
+  void badge.offsetWidth;
+  badge.classList.add('bump');
+  toast(`${added} × ${p.name} added to your order`);
+}
+function setQty(id, qty) {
+  if (qty <= 0) { delete state.cart[id]; }
+  else {
+    const p = findProduct(id);
+    const max = p ? maxQtyFor(p) : 20;
+    if (max < 1) delete state.cart[id];
+    else state.cart[id] = Math.min(max, qty);
+  }
+  saveCart();
+  updateCart();
+}
+
+function updateCart() {
+  const items = Object.entries(state.cart).map(([id, qty]) => ({ p: findProduct(id), qty }));
+  const count = cartCount();
+  $('#cartCount').textContent = count;
+
+  const listEl = $('#cartItems');
+  const emptyEl = $('#cartEmpty');
+  const footEl = $('#cartFoot');
+  const hasItems = items.length > 0;
+
+  emptyEl.hidden = hasItems;
+  footEl.style.display = hasItems ? '' : 'none';
+  listEl.style.display = hasItems ? '' : 'none';
+
+  listEl.innerHTML = items.map(({ p, qty }) => `
+    <div class="cart-item" data-id="${p.id}">
+      <img src="${p.img}" alt="${p.name}" />
+      <div class="ci-info">
+        <h4>${p.name}</h4>
+        <p>${qty} × ${money(p.price)}</p>
+      </div>
+      <div class="ci-side">
+        <button class="ci-remove" type="button" data-del="${p.id}" aria-label="Remove ${p.name}">×</button>
+        <div class="qty small">
+          <button type="button" data-dec="${p.id}" aria-label="Less ${p.name}">−</button>
+          <span>${qty}</span>
+          <button type="button" data-inc="${p.id}" aria-label="More ${p.name}">+</button>
+        </div>
+      </div>
+    </div>
+  `).join('');
+
+  const sub = cartSubtotal();
+  const fee = deliveryFeeFor(sub);
+  $('#cartSubtotal').textContent = money(sub);
+  $('#cartDelivery').textContent = fee === 0 && sub > 0 ? 'Free' : money(fee);
+  $('#cartTotal').textContent = money(sub + fee);
+  const tip = $('#cartTip');
+  if (sub > 0 && sub < FREE_FROM) {
+    tip.textContent = `Add ${money(FREE_FROM - sub)} more for free delivery`;
+    tip.classList.remove('free');
+  } else if (sub >= FREE_FROM) {
+    tip.textContent = 'You get free delivery ✦';
+    tip.classList.add('free');
+  } else {
+    tip.textContent = 'Free delivery on orders over 100,000 Ks';
+    tip.classList.remove('free');
+  }
+  $('#toCheckout').disabled = !hasItems;
+  renderReceipt();
+}
+
+function openCart() {
+  $('#cartDrawer').classList.add('open');
+  $('#cartDrawer').setAttribute('aria-hidden', 'false');
+  $('#drawerBackdrop').classList.add('open');
+  lockScroll();
+}
+function closeCart() {
+  $('#cartDrawer').classList.remove('open');
+  $('#cartDrawer').setAttribute('aria-hidden', 'true');
+  $('#drawerBackdrop').classList.remove('open');
+  lockScroll();
+}
+
+/* ==========================================================
+   RECEIPT (order summary)
+   ========================================================== */
+function selectedPaymentLabel() {
+  if (state.pay === 'cod') return 'Cash on Delivery';
+  return '';
+}
+
+function receiptDate() {
+  const d = new Date();
+  return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+}
+
+function renderReceipt() {
+  const items = Object.entries(state.cart).map(([id, qty]) => ({ p: findProduct(id), qty }));
+  const sub = cartSubtotal();
+  const fee = deliveryFeeFor(sub);
+  const total = sub + fee;
+
+  $('#receiptItems').innerHTML = items.length
+    ? items.map(({ p, qty }) => `
+        <div class="receipt-line">
+          <span class="rl-name">${qty} × ${p.name}</span>
+          <span class="rl-amt">${money(p.price * qty)}</span>
+        </div>`).join('')
+    : '<div class="receipt-line"><span class="rl-name">Your bag is empty</span></div>';
+
+  $('#receiptSubtotal').textContent = money(sub);
+  $('#receiptDelivery').textContent = fee === 0 && sub > 0 ? 'Free' : money(fee);
+  $('#receiptTotal').textContent = money(total);
+  $('#receiptDate').textContent = receiptDate();
+
+  const payLabel = selectedPaymentLabel();
+  $('#receiptPay').textContent = payLabel ? `Payment: ${payLabel}` : 'Payment: choose below';
+  $('#codAmount').textContent = money(total);
+}
+
+/* ==========================================================
+   CHECKOUT
+   ========================================================== */
+function openCheckout() {
+  if (cartCount() === 0) return;
+  closeCart();
+  const co = $('#checkout');
+  co.hidden = false;
+  $('#checkoutGrid').hidden = false;
+  $('#confirm').hidden = true;
+  $('#checkoutBack').textContent = '← Back to order bag';
+  $('#stepDetails').classList.add('active');
+  $('#stepConfirm').classList.remove('active');
+  co.scrollTop = 0;
+  renderReceipt();
+  lockScroll();
+}
+function closeCheckout() {
+  $('#checkout').hidden = true;
+  lockScroll();
+}
+function backToCart() {
+  if (!$('#confirm').hidden) {
+    // from the confirmed view, go back to the shop
+    closeCheckout();
+    return;
+  }
+  closeCheckout();
+  openCart();
+}
+
+function selectPay(value) {
+  state.pay = value;
+  $$('.pay-card').forEach((card) => {
+    const on = card.dataset.pay === value;
+    card.classList.toggle('selected', on);
+    const radio = card.querySelector('input');
+    if (radio) radio.checked = on;
+  });
+  const cod = $('#payCod');
+  cod.hidden = value !== 'cod';
+  // restart the little entrance animation
+  [cod].forEach((el) => { el.style.animation = 'none'; void el.offsetWidth; el.style.animation = ''; });
+  renderReceipt();
+}
+
+function validateOrder() {
+  const fields = [
+    { el: $('#fName'), ok: (v) => v.trim().length >= 2, msg: 'Please enter your full name.' },
+    { el: $('#fPhone'), ok: (v) => v.replace(/\D/g, '').length >= 7, msg: 'Please enter a valid phone number.' },
+    { el: $('#fRegion'), ok: (v) => v.trim() !== '', msg: 'Please choose your city or region.' },
+    { el: $('#fAddress'), ok: (v) => v.trim().length >= 6, msg: 'Please enter your street address.' }
+  ];
+  let firstBad = null;
+  fields.forEach((f) => {
+    const good = f.ok(f.el.value);
+    f.el.classList.toggle('invalid', !good);
+    if (!good && !firstBad) firstBad = f;
+  });
+  const err = $('#formError');
+  if (firstBad) {
+    err.textContent = firstBad.msg;
+    err.hidden = false;
+    firstBad.el.focus({ preventScroll: false });
+    firstBad.el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return false;
+  }
+  if (!state.pay) {
+    err.textContent = 'Please choose a payment method — Cash on Delivery.';
+    err.hidden = false;
+    return false;
+  }
+  err.hidden = true;
+  return true;
+}
+
+let placingOrder = false;
+async function placeOrder() {
+  if (placingOrder) return;
+  if (!validateOrder()) return;
+
+  const items = Object.entries(state.cart).map(([id, qty]) => ({ id, qty }));
+  const sub = cartSubtotal();
+  const fee = deliveryFeeFor(sub);
+  const total = sub + fee;
+  const payLabel = selectedPaymentLabel();
+  const name = $('#fName').value.trim().split(/\s+/)[0] || 'friend';
+
+  const btn = $('#placeOrder');
+  const err = $('#formError');
+  const oldLabel = btn.innerHTML;
+  placingOrder = true;
+  btn.disabled = true;
+  btn.innerHTML = 'Sending order…';
+  err.hidden = true;
+
+  let sent = false;
+  let failData = null;
+  let invoiceNo = '';
+  try {
+    const res = await fetch('/api/order', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        items,
+        pay: payLabel,
+        name: $('#fName').value.trim(),
+        phone: $('#fPhone').value.trim(),
+        region: $('#fRegion').value.trim(),
+        address: $('#fAddress').value.trim(),
+        note: $('#fNote').value.trim()
+      })
+    });
+    const data = await res.json().catch(() => ({}));
+    sent = res.ok && data.ok === true;
+    invoiceNo = data.orderNo || '';
+    if (!sent) failData = data;
+  } catch (e) { sent = false; }
+
+  placingOrder = false;
+  btn.disabled = false;
+  btn.innerHTML = oldLabel;
+
+  if (!sent) {
+    if (failData && failData.error === 'out_of_stock') {
+      err.textContent = failData.product
+        ? `${failData.product} — only ${failData.available} left. Please update your order bag.`
+        : 'Some items are sold out. Please update your order bag.';
+      await loadProducts();
+      updateCart();
+      renderProducts(true);
+    } else {
+      err.textContent = 'Your order could not be sent. Please check your internet and try again, or call us at 09-000-000-000.';
+    }
+    err.hidden = false;
+    err.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return;
+  }
+
+  $('#orderNo').textContent = invoiceNo || '—';
+  $('#confirmPay').textContent = payLabel + ' · ' + money(total);
+  $('#confirmMsg').textContent = `Thank you, ${name}! Your parcel is packed with care. Our rider will bring it to your door — please keep ${money(total)} ready in cash.`;
+
+  // switch view
+  $('#checkoutGrid').hidden = true;
+  const confirm = $('#confirm');
+  confirm.hidden = false;
+  $('#checkoutBack').textContent = '← Back to shop';
+  $('#stepDetails').classList.remove('active');
+  $('#stepConfirm').classList.add('active');
+  $('#checkout').scrollTo({ top: 0, behavior: 'smooth' });
+
+  // reset the cart, keep the form details for the next order
+  state.cart = {};
+  saveCart();
+  updateCart();
+}
+
+function continueShopping() {
+  closeCheckout();
+  document.getElementById('shop').scrollIntoView({ behavior: 'smooth' });
+}
+
+/* ==========================================================
+   ABOUT counters
+   ========================================================== */
+function animateCounter(el) {
+  if (el.dataset.done) return;
+  el.dataset.done = '1';
+  const target = Number(el.dataset.count || 0);
+  const suffix = el.dataset.suffix || '';
+  const start = performance.now();
+  const dur = 1500;
+  function step(now) {
+    const t = Math.min(1, (now - start) / dur);
+    const eased = 1 - Math.pow(1 - t, 3);
+    el.textContent = Math.round(target * eased) + suffix;
+    if (t < 1) requestAnimationFrame(step);
+  }
+  requestAnimationFrame(step);
+}
+
+/* ==========================================================
+   EVENT WIRING
+   ========================================================== */
+async function init() {
+  // year
+  $('#year').textContent = new Date().getFullYear();
+
+  // load products (price + stock) from the database; fall back to the built-in list
+  await loadProducts();
+
+  // initial render
+  renderProducts(true);
+  updateCart();
+
+  // sticky header state
+  const topbar = $('#topbar');
+  const onScroll = () => topbar.classList.toggle('scrolled', window.scrollY > 24);
+  window.addEventListener('scroll', onScroll, { passive: true });
+  onScroll();
+
+  // reveal on scroll
+  const revealObserver = new IntersectionObserver((entries) => {
+    entries.forEach((entry) => {
+      if (entry.isIntersecting) {
+        entry.target.classList.add('in');
+        entry.target.querySelectorAll('.proof-num').forEach(animateCounter);
+        revealObserver.unobserve(entry.target);
+      }
+    });
+  }, { threshold: 0.14 });
+  $$('.reveal').forEach((el) => revealObserver.observe(el));
+  $$('.proof-num').forEach((el) => {
+    // if already on screen without a reveal parent, still count
+    const r = el.getBoundingClientRect();
+    if (r.top < window.innerHeight && r.bottom > 0) animateCounter(el);
+  });
+
+  // search
+  const searchInput = $('#searchInput');
+  searchInput.addEventListener('input', (e) => handleSearch(e.target.value));
+  $('#searchClear').addEventListener('click', () => {
+    searchInput.value = '';
+    handleSearch('');
+    searchInput.focus();
+  });
+  $('#resetSearch').addEventListener('click', () => {
+    searchInput.value = '';
+    state.filter = 'all';
+    $$('.chip').forEach((c) => c.classList.toggle('active', c.dataset.cat === 'all'));
+    handleSearch('');
+  });
+
+  // category chips
+  $('#chips').addEventListener('click', (e) => {
+    const chip = e.target.closest('.chip');
+    if (!chip) return;
+    state.filter = chip.dataset.cat;
+    $$('.chip').forEach((c) => c.classList.toggle('active', c === chip));
+    renderProducts(true);
+  });
+
+  // product grid: quick add + open detail
+  $('#productGrid').addEventListener('click', (e) => {
+    const addBtn = e.target.closest('[data-add]');
+    if (addBtn) {
+      e.stopPropagation();
+      addToCart(addBtn.dataset.add, 1);
+      return;
+    }
+    const card = e.target.closest('.product-card');
+    if (card) openDetail(card.dataset.id);
+  });
+  $('#productGrid').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      const card = e.target.closest('.product-card');
+      if (card) { e.preventDefault(); openDetail(card.dataset.id); }
+    }
+  });
+
+  // detail modal
+  $('#closeDetail').addEventListener('click', closeDetail);
+  $('#productModal').addEventListener('click', (e) => {
+    if (e.target.id === 'productModal') closeDetail();
+  });
+  $('#dQtyMinus').addEventListener('click', () => {
+    state.detailQty = Math.max(1, state.detailQty - 1);
+    updateDetailQty();
+  });
+  $('#dQtyPlus').addEventListener('click', () => {
+    state.detailQty = Math.min(20, state.detailQty + 1);
+    updateDetailQty();
+  });
+  $('#detailAdd').addEventListener('click', () => {
+    if (!state.detailId) return;
+    addToCart(state.detailId, state.detailQty);
+    closeDetail();
+  });
+
+  // cart drawer
+  $('#cartOpen').addEventListener('click', openCart);
+  $('#closeCart').addEventListener('click', closeCart);
+  $('#drawerBackdrop').addEventListener('click', closeCart);
+  $('#emptyShopBtn').addEventListener('click', () => {
+    closeCart();
+    document.getElementById('shop').scrollIntoView({ behavior: 'smooth' });
+  });
+  $('#cartItems').addEventListener('click', (e) => {
+    const inc = e.target.closest('[data-inc]');
+    const dec = e.target.closest('[data-dec]');
+    const del = e.target.closest('[data-del]');
+    if (inc) setQty(inc.dataset.inc, (state.cart[inc.dataset.inc] || 0) + 1);
+    else if (dec) setQty(dec.dataset.dec, (state.cart[dec.dataset.dec] || 0) - 1);
+    else if (del) setQty(del.dataset.del, 0);
+  });
+
+  // checkout
+  $('#toCheckout').addEventListener('click', openCheckout);
+  $('#checkoutBack').addEventListener('click', backToCart);
+  $('#placeOrder').addEventListener('click', placeOrder);
+  $('#continueShopping').addEventListener('click', continueShopping);
+
+  $$('.pay-card').forEach((card) => {
+    card.addEventListener('click', () => selectPay(card.dataset.pay));
+    const radio = card.querySelector('input');
+    if (radio) radio.addEventListener('change', () => selectPay(card.dataset.pay));
+  });
+
+  // clear invalid highlight when typing
+  ['#fName', '#fPhone', '#fRegion', '#fAddress'].forEach((sel) => {
+    const el = $(sel);
+    el.addEventListener('input', () => el.classList.remove('invalid'));
+    el.addEventListener('change', () => el.classList.remove('invalid'));
+  });
+
+  // escape key
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (!$('#productModal').hidden) closeDetail();
+    else if ($('#cartDrawer').classList.contains('open')) closeCart();
+    else if (!$('#checkout').hidden) backToCart();
+  });
+}
+
+document.addEventListener('DOMContentLoaded', init);

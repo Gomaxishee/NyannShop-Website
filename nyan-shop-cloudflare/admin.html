@@ -1,0 +1,606 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Nyan Perfumerie — Admin</title>
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
+  <style>
+    :root{--jade:#0f5a43;--jade-700:#147a5a;--gold:#c9a45c;--paper:#f7f4ec;--ink:#12241e;--muted:#5b6f66;--line:rgba(15,90,67,.14);--red:#b3403a}
+    *{box-sizing:border-box;margin:0;padding:0}
+    body{font-family:'Jost',system-ui,-apple-system,'Segoe UI',sans-serif;background:var(--paper);color:var(--ink);min-height:100vh;padding:24px 16px 60px}
+    .wrap{max-width:820px;margin:0 auto}
+    header{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:18px;flex-wrap:wrap}
+    h1{font-size:1.5rem;font-weight:600;letter-spacing:.02em}
+    h1 small{display:block;font-size:.72rem;letter-spacing:.18em;text-transform:uppercase;color:var(--muted);font-weight:400}
+    a{color:var(--jade-700)}
+    .card{background:#fff;border:1px solid var(--line);border-radius:18px;padding:20px;box-shadow:0 18px 40px -30px rgba(6,37,28,.4)}
+    .hidden{display:none !important}
+    label{display:block;font-size:.8rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
+    input[type=password],input[type=number],input[type=text],select,textarea{width:100%;padding:11px 14px;border:1px solid var(--line);border-radius:10px;font:inherit;font-size:1rem;background:#fff;color:var(--ink)}
+    input[type=number]{max-width:130px;text-align:right}
+    textarea{min-height:76px;resize:vertical}
+    button.mini{background:transparent;color:var(--jade-700);border:1px solid var(--line);padding:7px 14px;font-size:.82rem}
+    .addform{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:14px}
+    .formgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px}
+    .formgrid .full{grid-column:1/-1}
+    .formgrid input[type=number]{max-width:none;text-align:left}
+    .prod.is-off{opacity:.55}
+    .tag-off{display:inline-block;font-size:.66rem;letter-spacing:.06em;text-transform:uppercase;background:#e3e8e6;color:#42564d;border-radius:999px;padding:2px 8px;margin-left:6px;font-weight:600;vertical-align:middle}
+    button{font:inherit;cursor:pointer;border:none;border-radius:999px;padding:11px 22px;background:linear-gradient(135deg,var(--jade-700),var(--jade));color:#fff;font-weight:500;letter-spacing:.03em}
+    button:disabled{opacity:.55;cursor:default}
+    button.ghost{background:transparent;color:var(--jade-700);border:1px solid var(--line);padding:7px 16px;font-size:.85rem}
+    button.danger{background:#fff;color:var(--red);border:1px solid rgba(179,64,58,.35);padding:8px 16px;font-size:.85rem}
+    .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+    .msg{min-height:1.3em;margin-top:10px;font-size:.9rem}
+    .msg.err{color:var(--red)}
+    .msg.ok{color:var(--jade-700)}
+    .muted-note{color:var(--muted);font-size:.9rem;padding:10px 0}
+
+    /* tabs */
+    .tabs{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
+    button.tabbtn{background:transparent;color:var(--ink);border:1px solid var(--line);padding:8px 16px;font-size:.9rem}
+    button.tabbtn.active{background:var(--jade);color:#fff;border-color:transparent}
+    .tabs .spacer{flex:1}
+
+    /* sales summary */
+    .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:16px}
+    .stat{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+    .stat span{display:block;font-size:.7rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+    .stat b{display:block;font-size:1.1rem;margin:3px 0 1px}
+    .stat small{color:var(--muted);font-size:.8rem}
+
+    /* orders */
+    .order{border-bottom:1px solid var(--line);padding:14px 0}
+    .order:last-child{border-bottom:none;padding-bottom:0}
+    .order-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}
+    .order-head .when{margin-left:auto;font-size:.8rem;color:var(--muted)}
+    .order-items{font-size:.93rem;line-height:1.5;margin-bottom:6px}
+    .order-meta{font-size:.88rem;margin-bottom:3px;word-break:break-word}
+    .order-meta span.warn{color:var(--red)}
+    .order-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+    .order-actions button{padding:8px 16px;font-size:.85rem}
+    .badge{font-size:.68rem;letter-spacing:.06em;text-transform:uppercase;padding:3px 9px;border-radius:999px;font-weight:600}
+    .badge.new{background:#e7f3ee;color:var(--jade-700)}
+    .badge.shipped{background:#fff3d6;color:#8a6a1f}
+    .badge.done{background:#e3e8e6;color:#42564d}
+    .badge.cancelled{background:#fbe6e4;color:var(--red)}
+
+    /* products */
+    .hint{font-size:.85rem;color:var(--muted);margin-bottom:6px}
+    .prod{display:grid;grid-template-columns:56px 1fr auto;gap:14px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)}
+    .prod:last-child{border-bottom:none}
+    .prod img{width:56px;height:56px;object-fit:cover;border-radius:12px;border:1px solid var(--line)}
+    .prod h3{font-size:1rem;font-weight:600}
+    .prod .meta{font-size:.82rem;color:var(--muted)}
+    .fields{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end}
+    .field{display:flex;flex-direction:column}
+    .field label{font-size:.68rem;margin-bottom:3px}
+    .status{display:block;margin-top:8px;font-size:.82rem;color:var(--muted);text-align:right}
+    .stepper{display:flex;align-items:center;gap:8px}
+    .stepper input{width:68px;text-align:center}
+    .step{width:38px;height:38px;padding:0;border-radius:50%;background:#fff;color:var(--jade-700);border:1px solid var(--line);font-size:1.25rem;line-height:1;display:flex;align-items:center;justify-content:center}
+    .step:active{background:var(--paper)}
+    @media(max-width:620px){
+      .prod{grid-template-columns:48px 1fr;}
+      .prod .fields{grid-column:1/-1;justify-content:space-between}
+      .status{text-align:left}
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>Nyan Perfumerie <small>Admin · orders &amp; products</small></h1>
+      <a href="/">← Back to shop</a>
+    </header>
+
+    <section class="card" id="loginCard">
+      <p style="margin-bottom:14px;color:var(--muted);font-size:.92rem">Enter your admin password to see orders and change prices and stock.</p>
+      <form id="loginForm">
+        <label for="pw">Password</label>
+        <div class="row">
+          <input type="password" id="pw" autocomplete="current-password" style="flex:1;min-width:180px" placeholder="Admin password" />
+          <button type="submit" id="loginBtn">Unlock</button>
+        </div>
+        <p class="msg err" id="loginMsg"></p>
+      </form>
+    </section>
+
+    <section class="card hidden" id="panel">
+      <div class="tabs">
+        <button type="button" class="tabbtn active" data-tab="orders">Orders</button>
+        <button type="button" class="tabbtn" data-tab="products">Products</button>
+        <span class="spacer"></span>
+        <button class="ghost" id="reloadBtn" type="button">Reload</button>
+        <button class="ghost" id="logoutBtn" type="button">Lock</button>
+      </div>
+
+      <div id="ordersTab">
+        <div class="stats" id="stats"></div>
+        <div id="orderList"></div>
+      </div>
+
+      <div id="productsTab" class="hidden">
+        <div class="tabs" style="margin-bottom:10px">
+          <button type="button" id="addToggle">＋ Add new product</button>
+        </div>
+        <form id="addForm" class="addform hidden">
+          <div class="formgrid">
+            <div><label for="aName">Name</label><input type="text" id="aName" maxlength="80" /></div>
+            <div><label for="aCat">Category</label><select id="aCat">
+              <option value="floral">Floral</option>
+              <option value="fresh">Fresh</option>
+              <option value="woody">Woody</option>
+              <option value="gift">Gift Set</option>
+            </select></div>
+            <div><label for="aPrice">Price (Ks)</label><input type="number" id="aPrice" min="0" step="500" value="0" /></div>
+            <div><label for="aStock">Stock</label><input type="number" id="aStock" min="0" step="1" value="1" /></div>
+            <div><label for="aSize">Size</label><input type="text" id="aSize" maxlength="30" placeholder="50 ml" /></div>
+            <div><label for="aType">Type</label><input type="text" id="aType" maxlength="60" placeholder="Eau de Parfum" /></div>
+            <div><label for="aLong">Longevity</label><input type="text" id="aLong" maxlength="40" placeholder="6–8 hours" /></div>
+            <div class="full"><label for="aNotes">Notes</label><input type="text" id="aNotes" maxlength="200" placeholder="White Musk · Jasmine · Soft Amber" /></div>
+            <div class="full"><label for="aDesc">Description</label><textarea id="aDesc" maxlength="1000"></textarea></div>
+            <div class="full"><label for="aPhoto">Photo</label><input type="file" id="aPhoto" accept="image/*" /></div>
+          </div>
+          <div class="row">
+            <button type="submit" id="addSave">Add product</button>
+            <button type="button" class="ghost" id="addCancel">Cancel</button>
+          </div>
+          <p class="msg err" id="addMsg"></p>
+        </form>
+        <p class="hint">Tap + or − to change stock. For price: type the new price, then tap Save. Use Change photo for a new picture. Use Hide to take a product off the shop (Show puts it back).</p>
+        <div id="list"></div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    'use strict';
+    var KEY = 'nyan-admin-pass';
+    var LOW_STOCK = 2;
+    var STATUS_LABEL = { 'new': 'New', shipped: 'Shipped', done: 'Done', cancelled: 'Cancelled' };
+
+    var pass = sessionStorage.getItem(KEY) || '';
+    var $ = function (s) { return document.querySelector(s); };
+    var panel = $('#panel');
+    var loginCard = $('#loginCard');
+    var loginMsg = $('#loginMsg');
+    var statsEl = $('#stats');
+    var orderListEl = $('#orderList');
+    var listEl = $('#list');
+    var tabBtns = document.querySelectorAll('.tabbtn');
+    var ordersTabEl = $('#ordersTab');
+    var productsTabEl = $('#productsTab');
+    var tab = 'orders';
+    var productsLoaded = false;
+    var orders = [];
+
+    function money(n) { return Number(n).toLocaleString('en-US') + ' Ks'; }
+
+    function esc(s) {
+      return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+      });
+    }
+
+    function when(iso) {
+      var d = new Date(iso);
+      if (isNaN(d.getTime())) return iso;
+      return d.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    }
+
+    function showLogin(msg) {
+      panel.classList.add('hidden');
+      loginCard.classList.remove('hidden');
+      loginMsg.textContent = msg || '';
+    }
+    function showPanel() {
+      loginCard.classList.add('hidden');
+      panel.classList.remove('hidden');
+    }
+
+    function lockMsg(data) {
+      var mins = (data && data.retryAfterMin) || 15;
+      return 'Too many wrong tries. Try again in ' + mins + ' minutes.';
+    }
+    function errText(code) {
+      if (code === 'admin_not_configured') return 'Admin password is not set on the server yet.';
+      if (code === 'order_cancelled') return 'This order is cancelled already.';
+      if (code === 'invalid_image') return 'Please choose a JPG or PNG photo.';
+      if (code === 'invalid_values') return 'Please check the numbers and the name.';
+      return 'Something went wrong. Please try again.';
+    }
+
+    async function api(path, opts) {
+      opts = opts || {};
+      opts.headers = Object.assign({ 'content-type': 'application/json', 'x-admin-pass': encodeURIComponent(pass) }, opts.headers || {});
+      var res = await fetch(path, opts);
+      var data = {};
+      try { data = await res.json(); } catch (e) {}
+      return { status: res.status, data: data };
+    }
+
+    // show the login card again when the password is wrong or locked
+    function handleAuthError(r) {
+      if (r.status === 401) { showLogin('Wrong password. Please unlock again.'); return true; }
+      if (r.status === 429) { showLogin(lockMsg(r.data)); return true; }
+      return false;
+    }
+
+    /* ----- orders tab ----- */
+
+    function renderStats(s) {
+      if (!s) return;
+      statsEl.innerHTML = [['Today', s.today], ['This week', s.week], ['This month', s.month]].map(function (row) {
+        var one = row[1].count === 1 ? ' order' : ' orders';
+        return '<div class="stat"><span>' + row[0] + '</span><b>' + money(row[1].total) + '</b><small>' + row[1].count + one + '</small></div>';
+      }).join('');
+    }
+
+    function orderActions(o) {
+      if (o.status === 'cancelled') return '<span class="muted-note" style="padding:0">Stock went back to the shop.</span>';
+      var html = '';
+      if (o.status === 'new') html += '<button type="button" data-order="' + esc(o.orderNo) + '" data-to="shipped">Mark shipped</button>';
+      if (o.status === 'new' || o.status === 'shipped') html += '<button type="button" data-order="' + esc(o.orderNo) + '" data-to="done">Done</button>';
+      html += '<button type="button" class="danger" data-order="' + esc(o.orderNo) + '" data-to="cancelled">Cancel</button>';
+      return html;
+    }
+
+    function renderOrders() {
+      if (!orders.length) { orderListEl.innerHTML = '<p class="muted-note">No orders yet.</p>'; return; }
+      orderListEl.innerHTML = orders.map(function (o) {
+        var items = o.items.map(function (it) {
+          return esc(it.qty) + ' × ' + esc(it.name) + ' — ' + money(it.price * it.qty);
+        }).join('<br>');
+        return '<div class="order" data-no="' + esc(o.orderNo) + '">' +
+          '<div class="order-head"><b>' + esc(o.orderNo) + '</b>' +
+            '<span class="badge ' + esc(o.status) + '">' + STATUS_LABEL[o.status] + '</span>' +
+            '<span class="when">' + esc(when(o.createdAt)) + '</span></div>' +
+          '<div class="order-items">' + (items || '—') + '</div>' +
+          '<div class="order-meta">Total: <b>' + money(o.total) + '</b> · ' + esc(o.pay) +
+            (o.telegramSent ? '' : ' · <span class="warn">Telegram not sent</span>') + '</div>' +
+          '<div class="order-meta">' + esc(o.name) + ' · ' + esc(o.phone) + ' · ' + esc(o.region) + '</div>' +
+          '<div class="order-meta">' + esc(o.address) + '</div>' +
+          (o.note ? '<div class="order-meta">Note: ' + esc(o.note) + '</div>' : '') +
+          '<div class="order-actions">' + orderActions(o) + '</div>' +
+        '</div>';
+      }).join('');
+    }
+
+    async function loadOrders() {
+      orderListEl.innerHTML = '<p class="muted-note">Loading…</p>';
+      try {
+        var r = await api('/api/admin/orders');
+        if (handleAuthError(r)) return;
+        if (!r.data.ok) { orderListEl.innerHTML = '<p class="msg err">' + errText(r.data.error) + '</p>'; return; }
+        orders = r.data.orders;
+        renderStats(r.data.stats);
+        renderOrders();
+      } catch (e) {
+        orderListEl.innerHTML = '<p class="msg err">Connection problem. Please try again.</p>';
+      }
+    }
+
+    orderListEl.addEventListener('click', async function (e) {
+      var btn = e.target.closest('[data-to]');
+      if (!btn) return;
+      var to = btn.dataset.to;
+      if (to === 'cancelled' && !confirm('Cancel order ' + btn.dataset.order + '? The stock will go back.')) return;
+      btn.disabled = true;
+      try {
+        var r = await api('/api/admin/orders/' + encodeURIComponent(btn.dataset.order), {
+          method: 'PUT',
+          body: JSON.stringify({ status: to })
+        });
+        if (handleAuthError(r)) return;
+        if (!r.data.ok) { alert('Not saved: ' + errText(r.data.error)); btn.disabled = false; return; }
+        await loadOrders();
+      } catch (err) {
+        alert('Connection problem. Try again.');
+        btn.disabled = false;
+      }
+    });
+
+    /* ----- products tab ----- */
+
+    function renderProducts(products) {
+      listEl.innerHTML = products.map(function (p) {
+        var stock = p.stock | 0;
+        var off = p.active === false;
+        var stockNote = stock < 1
+          ? '<b style="color:var(--red)">Sold out</b>'
+          : (stock <= LOW_STOCK ? '<b style="color:var(--red)">Low stock · ' + stock + ' left</b>' : stock + ' in stock');
+        return '<div class="prod' + (off ? ' is-off' : '') + '" data-id="' + esc(p.id) + '">' +
+          '<img src="' + esc(p.img) + '" alt="" loading="lazy" data-img="' + esc(p.id) + '" />' +
+          '<div><h3>' + esc(p.name) + (off ? '<span class="tag-off">Hidden</span>' : '') + '</h3><div class="meta">' + esc(p.type) + ' · ' + esc(p.size) + ' · ' + stockNote + '</div></div>' +
+          '<div class="fields">' +
+            '<div class="field"><label>Price (Ks)</label><input type="number" min="0" step="500" data-price="' + esc(p.id) + '" value="' + p.price + '" /></div>' +
+            '<div class="field"><label>Stock</label><div class="stepper">' +
+              '<button type="button" class="step" data-step="-1" data-id="' + esc(p.id) + '" aria-label="Less stock">−</button>' +
+              '<input type="number" min="0" step="1" data-stock="' + esc(p.id) + '" value="' + stock + '" />' +
+              '<button type="button" class="step" data-step="1" data-id="' + esc(p.id) + '" aria-label="More stock">+</button>' +
+            '</div></div>' +
+            '<button type="button" data-save="' + esc(p.id) + '">Save</button>' +
+            '<button type="button" class="mini" data-photo-btn="' + esc(p.id) + '">Change photo</button>' +
+            '<button type="button" class="mini" data-toggle="' + esc(p.id) + '" data-active="' + (off ? '1' : '0') + '">' + (off ? 'Show' : 'Hide') + '</button>' +
+            '<input type="file" accept="image/*" class="hidden" data-photo="' + esc(p.id) + '" />' +
+            '<span class="status" data-status="' + esc(p.id) + '"></span>' +
+          '</div>' +
+        '</div>';
+      }).join('');
+    }
+
+    // make a small JPEG data URL from a chosen photo (max 700px, under the server limit)
+    function readImageFile(file) {
+      return new Promise(function (resolve, reject) {
+        if (!file || !/^image\//.test(file.type)) { reject('Please choose an image file.'); return; }
+        var url = URL.createObjectURL(file);
+        var img = new Image();
+        img.onload = function () {
+          URL.revokeObjectURL(url);
+          var scale = Math.min(1, 700 / Math.max(img.width, img.height));
+          var w = Math.max(1, Math.round(img.width * scale));
+          var h = Math.max(1, Math.round(img.height * scale));
+          var canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          var ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, w, h);
+          ctx.drawImage(img, 0, 0, w, h);
+          var qualities = [0.82, 0.7, 0.6, 0.5, 0.4];
+          var out = '';
+          for (var i = 0; i < qualities.length; i++) {
+            out = canvas.toDataURL('image/jpeg', qualities[i]);
+            if (out.length <= 88000) break;
+          }
+          if (out.length > 88000) { reject('Photo is too large. Please choose a smaller photo.'); return; }
+          resolve(out);
+        };
+        img.onerror = function () { URL.revokeObjectURL(url); reject('Could not read this photo.'); };
+        img.src = url;
+      });
+    }
+
+    async function changePhoto(id, file) {
+      var statusEl = listEl.querySelector('[data-status="' + id + '"]');
+      if (!statusEl) return;
+      statusEl.textContent = 'Preparing photo…';
+      var dataUrl;
+      try { dataUrl = await readImageFile(file); }
+      catch (msg) { statusEl.textContent = msg; return; }
+      statusEl.textContent = 'Saving photo…';
+      try {
+        var r = await api('/api/admin/products/' + encodeURIComponent(id), {
+          method: 'PUT',
+          body: JSON.stringify({ img: dataUrl })
+        });
+        if (handleAuthError(r)) return;
+        if (!r.data.ok) { statusEl.textContent = 'Not saved: ' + errText(r.data.error); return; }
+        var imgEl = listEl.querySelector('[data-img="' + id + '"]');
+        if (imgEl) imgEl.src = r.data.product.img;
+        statusEl.textContent = 'Photo saved';
+      } catch (err) {
+        statusEl.textContent = 'Connection problem. Try again.';
+      }
+    }
+
+    async function toggleProduct(btn) {
+      var id = btn.dataset.toggle;
+      var show = btn.dataset.active === '1';
+      var statusEl = listEl.querySelector('[data-status="' + id + '"]');
+      btn.disabled = true;
+      if (statusEl) statusEl.textContent = show ? 'Showing…' : 'Hiding…';
+      try {
+        var r = await api('/api/admin/products/' + encodeURIComponent(id), {
+          method: 'PUT',
+          body: JSON.stringify({ active: show ? 1 : 0 })
+        });
+        if (handleAuthError(r)) return;
+        if (!r.data.ok) {
+          if (statusEl) statusEl.textContent = 'Not saved: ' + errText(r.data.error);
+          btn.disabled = false;
+          return;
+        }
+        await loadProducts();
+      } catch (err) {
+        if (statusEl) statusEl.textContent = 'Connection problem. Try again.';
+        btn.disabled = false;
+      }
+    }
+
+    async function loadProducts() {
+      listEl.innerHTML = '<p class="muted-note">Loading…</p>';
+      try {
+        var r = await api('/api/admin/products');
+        if (handleAuthError(r)) return;
+        if (!r.data.ok) { listEl.innerHTML = '<p class="msg err">' + errText(r.data.error) + '</p>'; return; }
+        productsLoaded = true;
+        renderProducts(r.data.products);
+      } catch (e) {
+        listEl.innerHTML = '<p class="msg err">Connection problem. Please try again.</p>';
+      }
+    }
+
+    async function saveProduct(id, btn) {
+      var priceEl = listEl.querySelector('[data-price="' + id + '"]');
+      var stockEl = listEl.querySelector('[data-stock="' + id + '"]');
+      var statusEl = listEl.querySelector('[data-status="' + id + '"]');
+      var price = Math.floor(Number(priceEl.value));
+      var stock = Math.floor(Number(stockEl.value));
+      if (!(price >= 0) || !(stock >= 0)) { statusEl.textContent = 'Invalid number'; return false; }
+      btn.disabled = true;
+      statusEl.textContent = 'Saving…';
+      try {
+        var r = await api('/api/admin/products/' + encodeURIComponent(id), {
+          method: 'PUT',
+          body: JSON.stringify({ price: price, stock: stock })
+        });
+        if (handleAuthError(r)) return false;
+        if (!r.data.ok) { statusEl.textContent = 'Not saved: ' + errText(r.data.error); }
+        else {
+          priceEl.value = r.data.product.price;
+          stockEl.value = r.data.product.stock;
+          statusEl.textContent = 'Saved · ' + money(r.data.product.price) + ' · ' + r.data.product.stock + ' in stock';
+          btn.disabled = false;
+          return true;
+        }
+      } catch (err) {
+        statusEl.textContent = 'Connection problem. Try again.';
+      }
+      btn.disabled = false;
+      return false;
+    }
+
+    listEl.addEventListener('click', async function (e) {
+      var saveBtn = e.target.closest('[data-save]');
+      if (saveBtn) { saveProduct(saveBtn.dataset.save, saveBtn); return; }
+
+      var photoBtn = e.target.closest('[data-photo-btn]');
+      if (photoBtn) {
+        var picker = listEl.querySelector('[data-photo="' + photoBtn.dataset.photoBtn + '"]');
+        if (picker) picker.click();
+        return;
+      }
+
+      var toggleBtn = e.target.closest('[data-toggle]');
+      if (toggleBtn) { toggleProduct(toggleBtn); return; }
+
+      var stepBtn = e.target.closest('[data-step]');
+      if (!stepBtn) return;
+      var id = stepBtn.dataset.id;
+      var stockEl = listEl.querySelector('[data-stock="' + id + '"]');
+      var old = Math.max(0, Math.floor(Number(stockEl.value)) || 0);
+      var next = Math.max(0, old + Number(stepBtn.dataset.step));
+      if (next === old) return;
+      stockEl.value = next;
+      var ok = await saveProduct(id, stepBtn);
+      if (!ok) stockEl.value = old;
+    });
+
+    listEl.addEventListener('change', function (e) {
+      var inp = e.target.closest('[data-photo]');
+      if (!inp || !inp.files || !inp.files[0]) return;
+      changePhoto(inp.dataset.photo, inp.files[0]);
+      inp.value = '';
+    });
+
+    /* ----- add new product ----- */
+
+    var addForm = $('#addForm');
+    var addMsg = $('#addMsg');
+    var addSaveBtn = $('#addSave');
+
+    $('#addToggle').addEventListener('click', function () {
+      addForm.classList.toggle('hidden');
+      if (!addForm.classList.contains('hidden')) $('#aName').focus();
+    });
+    $('#addCancel').addEventListener('click', function () {
+      addForm.reset();
+      addMsg.textContent = '';
+      addForm.classList.add('hidden');
+    });
+
+    addForm.addEventListener('submit', async function (e) {
+      e.preventDefault();
+      var name = $('#aName').value.trim();
+      var price = Math.floor(Number($('#aPrice').value));
+      var stock = Math.floor(Number($('#aStock').value));
+      if (name.length < 2) { addMsg.textContent = 'Please type the product name.'; return; }
+      if (!(price >= 0) || !(stock >= 0)) { addMsg.textContent = 'Please check the price and stock.'; return; }
+      var file = $('#aPhoto').files && $('#aPhoto').files[0];
+      if (!file) { addMsg.textContent = 'Please choose a photo for the product.'; return; }
+
+      addSaveBtn.disabled = true;
+      addMsg.textContent = 'Preparing photo…';
+      var img;
+      try { img = await readImageFile(file); }
+      catch (msg) { addMsg.textContent = msg; addSaveBtn.disabled = false; return; }
+      addMsg.textContent = 'Saving…';
+      try {
+        var r = await api('/api/admin/products', {
+          method: 'POST',
+          body: JSON.stringify({
+            name: name,
+            cat: $('#aCat').value,
+            price: price,
+            stock: stock,
+            size: $('#aSize').value.trim(),
+            type: $('#aType').value.trim(),
+            long: $('#aLong').value.trim(),
+            notes: $('#aNotes').value.trim(),
+            desc: $('#aDesc').value.trim(),
+            img: img
+          })
+        });
+        addSaveBtn.disabled = false;
+        if (handleAuthError(r)) return;
+        if (!r.data.ok) { addMsg.textContent = 'Not saved: ' + errText(r.data.error); return; }
+        addForm.reset();
+        addMsg.textContent = '';
+        addForm.classList.add('hidden');
+        await loadProducts();
+      } catch (err) {
+        addSaveBtn.disabled = false;
+        addMsg.textContent = 'Connection problem. Please try again.';
+      }
+    });
+
+    /* ----- tabs, reload, login ----- */
+
+    function setTab(name) {
+      tab = name;
+      for (var i = 0; i < tabBtns.length; i++) {
+        tabBtns[i].classList.toggle('active', tabBtns[i].dataset.tab === name);
+      }
+      ordersTabEl.classList.toggle('hidden', name !== 'orders');
+      productsTabEl.classList.toggle('hidden', name !== 'products');
+      if (name === 'products' && !productsLoaded) loadProducts();
+    }
+
+    for (var i = 0; i < tabBtns.length; i++) {
+      tabBtns[i].addEventListener('click', function () { setTab(this.dataset.tab); });
+    }
+
+    $('#reloadBtn').addEventListener('click', function () {
+      if (tab === 'orders') loadOrders(); else loadProducts();
+    });
+
+    $('#logoutBtn').addEventListener('click', function () {
+      pass = '';
+      sessionStorage.removeItem(KEY);
+      showLogin('');
+    });
+
+    $('#loginForm').addEventListener('submit', async function (e) {
+      e.preventDefault();
+      pass = $('#pw').value.trim();
+      if (!pass) { loginMsg.textContent = 'Please type the password.'; return; }
+      loginMsg.textContent = 'Checking…';
+      var r;
+      try { r = await api('/api/admin/orders'); }
+      catch (err) { loginMsg.textContent = 'Connection problem. Please try again.'; return; }
+      if (r.status === 401) { loginMsg.textContent = 'Wrong password.'; return; }
+      if (r.status === 429) { loginMsg.textContent = lockMsg(r.data); return; }
+      if (!r.data.ok) { loginMsg.textContent = errText(r.data.error); return; }
+
+      sessionStorage.setItem(KEY, pass);
+      $('#pw').value = '';
+      loginMsg.textContent = '';
+      showPanel();
+      orders = r.data.orders;
+      renderStats(r.data.stats);
+      renderOrders();
+      setTab('orders');
+      productsLoaded = false;
+    });
+
+    if (pass) {
+      showPanel();
+      loadOrders();
+    }
+  </script>
+</body>
+</html>
