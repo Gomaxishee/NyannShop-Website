@@ -551,6 +551,7 @@ async function placeOrder() {
   let sent = false;
   let failData = null;
   let invoiceNo = '';
+  let serverTotal = total;
   try {
     const res = await fetch('/api/order', {
       method: 'POST',
@@ -568,6 +569,7 @@ async function placeOrder() {
     const data = await res.json().catch(() => ({}));
     sent = res.ok && data.ok === true;
     invoiceNo = data.orderNo || '';
+    if (typeof data.total === 'number') serverTotal = data.total;
     if (!sent) failData = data;
   } catch (e) { sent = false; }
 
@@ -593,9 +595,28 @@ async function placeOrder() {
     return;
   }
 
+  // fill the invoice preview
+  const fullName = $('#fName').value.trim();
+  const phone = $('#fPhone').value.trim();
+  const address = $('#fAddress').value.trim();
+  const township = state.delivery.township;
+  const zoneName = state.delivery.zone ? state.delivery.zone.name : '';
+  const delFee = Math.max(0, serverTotal - info.sub);
   $('#orderNo').textContent = invoiceNo || '—';
-  $('#confirmPay').textContent = payLabel + ' · ' + money(total);
-  $('#confirmMsg').textContent = `Thank you, ${name}! Your parcel is packed with care. Our rider will bring it to your door — please keep ${money(total)} ready in cash.`;
+  $('#invName').textContent = fullName || '—';
+  $('#invPhone').textContent = phone;
+  $('#invAddress').textContent = address + (township ? ', ' + township : '');
+  $('#invDate').textContent = receiptDate();
+  $('#invPay').textContent = payLabel || 'Cash on Delivery';
+  $('#invZone').textContent = township + (zoneName ? ' · ' + zoneName : '');
+  $('#invItems').innerHTML = items.map(({ id, qty }) => {
+    const p = findProduct(id) || { name: 'Item', price: 0 };
+    return `<div class="inv-line"><span class="inv-qty">${qty}</span><span class="inv-item">${escHtml(p.name)}<small>${money(p.price)} each</small></span><span class="inv-amt">${money(p.price * qty)}</span></div>`;
+  }).join('');
+  $('#invSub').textContent = money(info.sub);
+  $('#invDel').textContent = delFee === 0 ? 'Free' : money(delFee);
+  $('#invTotal').textContent = money(serverTotal);
+  $('#confirmMsg').textContent = `Thank you, ${name}! Please keep ${money(serverTotal)} ready in cash. Your parcel is packed with care.`;
 
   // switch view
   $('#checkoutGrid').hidden = true;
@@ -756,6 +777,16 @@ async function init() {
   $('#checkoutBack').addEventListener('click', backToCart);
   $('#placeOrder').addEventListener('click', placeOrder);
   $('#continueShopping').addEventListener('click', continueShopping);
+  $('#savePdf').addEventListener('click', () => {
+    const oldTitle = document.title;
+    document.title = 'Nyan-Invoice-' + ($('#orderNo').textContent.trim() || 'order');
+    document.body.classList.add('printing');
+    window.addEventListener('afterprint', () => {
+      document.title = oldTitle;
+      document.body.classList.remove('printing');
+    }, { once: true });
+    window.print();
+  });
 
   $$('.pay-card').forEach((card) => {
     card.addEventListener('click', () => selectPay(card.dataset.pay));
