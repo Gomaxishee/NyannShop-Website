@@ -55,7 +55,7 @@ const state = {
   detailId: null,
   detailQty: 1,
   pay: '',
-  delivery: { freeOver: 200000, zones: [], township: '', zone: null }
+  delivery: { freeOver: 200000, zones: [], region: '', township: '', zone: null }
 };
 
 // used only when /api/delivery cannot be reached
@@ -134,30 +134,83 @@ async function loadDelivery() {
     }
   } catch (e) { /* keep the fallback zone */ }
   if (!state.delivery.zones.length) state.delivery.zones = FALLBACK_ZONES;
+  fillRegionSelect();
+}
+
+// zones that have a township list are Yangon zones; a zone with no list (for example
+// "Other regions") is a region of its own.
+function regionsList() {
+  const regions = [];
+  const yangon = state.delivery.zones.filter((z) => z.townships.length);
+  if (yangon.length) regions.push({ key: 'yangon', name: 'Yangon', zones: yangon });
+  state.delivery.zones.filter((z) => !z.townships.length).forEach((z) => {
+    regions.push({ key: z.id, name: z.name, zones: [z] });
+  });
+  return regions;
+}
+
+function regionZones(key) {
+  const r = regionsList().find((it) => it.key === key);
+  return r ? r.zones : [];
+}
+
+function fillRegionSelect() {
+  const sel = $('#fRegion');
+  if (!sel) return;
+  const keep = state.delivery.region;
+  const regions = regionsList();
+  sel.innerHTML = '<option value="">Choose your region</option>' +
+    regions.map((r) => `<option value="${escHtml(r.key)}">${escHtml(r.name)}</option>`).join('');
+  if (keep && regions.some((r) => r.key === keep)) sel.value = keep;
+  else { sel.value = ''; state.delivery.region = ''; }
   fillTownshipSelect();
 }
 
 function fillTownshipSelect() {
   const sel = $('#fTownship');
   if (!sel) return;
-  const keep = state.delivery.township;
-  sel.innerHTML = '<option value="">Choose your township</option>' + state.delivery.zones.map((z) => {
-    const list = z.townships.length ? z.townships : [z.name];
-    const opts = list.map((t) => `<option value="${escHtml(t)}">${escHtml(t)} — ${money(z.fee)}</option>`).join('');
-    return `<optgroup label="${escHtml(z.name)} · ${money(z.fee)}">${opts}</optgroup>`;
-  }).join('');
-  const names = state.delivery.zones.reduce((all, z) => all.concat(z.townships.length ? z.townships : [z.name]), []);
-  if (keep && names.includes(keep)) sel.value = keep;
-  else { sel.value = ''; state.delivery.township = ''; state.delivery.zone = null; }
+  const zones = regionZones(state.delivery.region);
+  const hasTownships = zones.some((z) => z.townships.length);
+  if (!state.delivery.region) {
+    sel.innerHTML = '<option value="">Choose region first</option>';
+    sel.disabled = true;
+    sel.classList.remove('invalid');
+    state.delivery.township = '';
+    state.delivery.zone = null;
+  } else if (!hasTownships) {
+    // region without a township list: township stays locked and the region fee applies
+    const z = zones[0];
+    sel.innerHTML = `<option value="${escHtml(z.name)}">${escHtml(z.name)}</option>`;
+    sel.value = z.name;
+    sel.disabled = true;
+    sel.classList.remove('invalid');
+    state.delivery.township = z.name;
+    state.delivery.zone = z;
+  } else {
+    const keep = state.delivery.township;
+    sel.disabled = false;
+    sel.innerHTML = '<option value="">Choose your township</option>' + zones.map((z) => {
+      const opts = z.townships.map((t) => `<option value="${escHtml(t)}">${escHtml(t)} — ${money(z.fee)}</option>`).join('');
+      return `<optgroup label="${escHtml(z.name)} · ${money(z.fee)}">${opts}</optgroup>`;
+    }).join('');
+    const names = zones.reduce((all, z) => all.concat(z.townships), []);
+    if (keep && names.includes(keep)) sel.value = keep;
+    else { sel.value = ''; state.delivery.township = ''; state.delivery.zone = null; }
+  }
+  updateCart();
+}
+
+function setRegion(key) {
+  state.delivery.region = key;
+  fillTownshipSelect();
 }
 
 function setTownship(value) {
   state.delivery.township = value;
   const want = String(value || '').toLowerCase();
-  state.delivery.zone = state.delivery.zones.find((z) => {
+  state.delivery.zone = regionZones(state.delivery.region).find((z) => {
     if (!want) return false;
-    const list = z.townships.length ? z.townships : [z.name];
-    return list.some((t) => t.toLowerCase() === want);
+    return z.townships.some((t) => t.toLowerCase() === want);
   }) || null;
   updateCart();
 }
@@ -503,7 +556,8 @@ function validateOrder() {
   const fields = [
     { el: $('#fName'), ok: (v) => v.trim().length >= 2, msg: 'Please enter your full name.' },
     { el: $('#fPhone'), ok: (v) => v.replace(/\D/g, '').length >= 7, msg: 'Please enter a valid phone number.' },
-    { el: $('#fTownship'), ok: (v) => v.trim() !== '', msg: 'Please choose your township or city.' },
+    { el: $('#fRegion'), ok: (v) => v.trim() !== '', msg: 'Please choose your region.' },
+    { el: $('#fTownship'), ok: (v) => v.trim() !== '', msg: 'Please choose your township.' },
     { el: $('#fAddress'), ok: (v) => v.trim().length >= 6, msg: 'Please enter your street address.' }
   ];
   let firstBad = null;
@@ -608,7 +662,8 @@ async function placeOrder() {
   $('#invAddress').textContent = address + (township ? ', ' + township : '');
   $('#invDate').textContent = receiptDate();
   $('#invPay').textContent = payLabel || 'Cash on Delivery';
-  $('#invZone').textContent = township + (zoneName ? ' · ' + zoneName : '');
+  const zoneHasTowns = state.delivery.zone && state.delivery.zone.townships.length;
+  $('#invZone').textContent = zoneName ? (zoneHasTowns ? township + ' · ' + zoneName : zoneName) : township;
   $('#invItems').innerHTML = items.map(({ id, qty }) => {
     const p = findProduct(id) || { name: 'Item', price: 0 };
     return `<div class="inv-line"><span class="inv-qty">${qty}</span><span class="inv-item">${escHtml(p.name)}<small>${money(p.price)} each</small></span><span class="inv-amt">${money(p.price * qty)}</span></div>`;
@@ -799,6 +854,11 @@ async function init() {
     const el = $(sel);
     el.addEventListener('input', () => el.classList.remove('invalid'));
     el.addEventListener('change', () => el.classList.remove('invalid'));
+  });
+  const regionSel = $('#fRegion');
+  regionSel.addEventListener('change', () => {
+    regionSel.classList.remove('invalid');
+    setRegion(regionSel.value);
   });
   const townSel = $('#fTownship');
   townSel.addEventListener('change', () => {
