@@ -137,31 +137,28 @@ async function loadDelivery() {
   fillRegionSelect();
 }
 
-// zones that have a township list are Yangon zones; a zone with no list (for example
-// "Other regions") is a region of its own.
-function regionsList() {
-  const regions = [];
-  const yangon = state.delivery.zones.filter((z) => z.townships.length);
-  if (yangon.length) regions.push({ key: 'yangon', name: 'Yangon', zones: yangon });
-  state.delivery.zones.filter((z) => !z.townships.length).forEach((z) => {
-    regions.push({ key: z.id, name: z.name, zones: [z] });
-  });
-  return regions;
-}
+// all regions and states of Myanmar. Only Yangon has a township list.
+const MYANMAR_REGIONS = ['Yangon', 'Mandalay', 'Naypyidaw', 'Bago', 'Ayeyarwady', 'Magway', 'Sagaing', 'Shan', 'Kayah', 'Kayin', 'Mon', 'Rakhine', 'Chin', 'Tanintharyi'];
 
-function regionZones(key) {
-  const r = regionsList().find((it) => it.key === key);
-  return r ? r.zones : [];
+// Yangon uses the zones that have a township list. Every other region uses the zone
+// with no township list (for example "Other regions") and its fee.
+function regionZones(name) {
+  if (!name) return [];
+  const zones = state.delivery.zones;
+  if (name === 'Yangon') {
+    const list = zones.filter((z) => z.townships.length);
+    return list.length ? list : zones.filter((z) => z.name.toLowerCase() === 'yangon');
+  }
+  return zones.filter((z) => !z.townships.length && z.name.toLowerCase() !== 'yangon').slice(0, 1);
 }
 
 function fillRegionSelect() {
   const sel = $('#fRegion');
   if (!sel) return;
   const keep = state.delivery.region;
-  const regions = regionsList();
   sel.innerHTML = '<option value="">Choose your region</option>' +
-    regions.map((r) => `<option value="${escHtml(r.key)}">${escHtml(r.name)}</option>`).join('');
-  if (keep && regions.some((r) => r.key === keep)) sel.value = keep;
+    MYANMAR_REGIONS.map((r) => `<option value="${escHtml(r)}">${escHtml(r)}</option>`).join('');
+  if (keep && MYANMAR_REGIONS.includes(keep)) sel.value = keep;
   else { sel.value = ''; state.delivery.region = ''; }
   fillTownshipSelect();
 }
@@ -178,13 +175,14 @@ function fillTownshipSelect() {
     state.delivery.township = '';
     state.delivery.zone = null;
   } else if (!hasTownships) {
-    // region without a township list: township stays locked and the region fee applies
-    const z = zones[0];
-    sel.innerHTML = `<option value="${escHtml(z.name)}">${escHtml(z.name)}</option>`;
-    sel.value = z.name;
+    // a region other than Yangon: township stays locked and the other-region fee applies
+    const region = state.delivery.region;
+    const z = zones[0] || null;
+    sel.innerHTML = `<option value="${escHtml(region)}">${escHtml(region)}</option>`;
+    sel.value = region;
     sel.disabled = true;
     sel.classList.remove('invalid');
-    state.delivery.township = z.name;
+    state.delivery.township = region;
     state.delivery.zone = z;
   } else {
     const keep = state.delivery.township;
@@ -229,7 +227,7 @@ function renderCalc() {
   feeEl.textContent = feeLabel(info);
   feeEl.classList.toggle('free', info.free);
   $('#calcZone').textContent = zone
-    ? (zone.townships.length ? `${zone.name} · ${state.delivery.township}` : zone.name)
+    ? (zone.townships.length ? `${zone.name} · ${state.delivery.township}` : (state.delivery.region || zone.name))
     : 'Delivery calculator';
   $('#calcTotal').textContent = money(info.sub + (info.known ? info.fee : 0));
   calc.classList.toggle('is-free', info.free);
@@ -663,7 +661,9 @@ async function placeOrder() {
   $('#invDate').textContent = receiptDate();
   $('#invPay').textContent = payLabel || 'Cash on Delivery';
   const zoneHasTowns = state.delivery.zone && state.delivery.zone.townships.length;
-  $('#invZone').textContent = zoneName ? (zoneHasTowns ? township + ' · ' + zoneName : zoneName) : township;
+  $('#invZone').textContent = zoneName
+    ? (zoneHasTowns ? township + ' · ' + zoneName : (state.delivery.region || zoneName))
+    : township;
   $('#invItems').innerHTML = items.map(({ id, qty }) => {
     const p = findProduct(id) || { name: 'Item', price: 0 };
     return `<div class="inv-line"><span class="inv-qty">${qty}</span><span class="inv-item">${escHtml(p.name)}<small>${money(p.price)} each</small></span><span class="inv-amt">${money(p.price * qty)}</span></div>`;

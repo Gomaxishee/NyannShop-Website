@@ -215,7 +215,9 @@ function findZone(zones, township) {
   for (const z of zones) {
     if (!z.townships.length && z.name.toLowerCase() === want) return z;
   }
-  return null;
+  // any region other than Yangon goes to the zone with no township list ("Other regions")
+  const other = zones.find((z) => !z.townships.length && /other/i.test(z.name));
+  return other || null;
 }
 
 /* ---------- orders in D1 ---------- */
