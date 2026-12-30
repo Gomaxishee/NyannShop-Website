@@ -11,5 +11,7 @@
 ## နောက်လုပ်ရန် (Next)
 1. **Bundle %** — e.g. buy 2 get X% off. Not built yet.
    - Needs: admin setting for bundle qty + %, server-side calculation, "Discount" line in calculator + invoice.
-2. **"Decent ခွဲ ဝယ်လို့ရတယ်"** — owner wrote this for later. Meaning not clear yet. Ask owner before building.
-   - Guess: discount / can buy separately (split payment or split order). Need owner to explain.
+2. **Decant ("Decent") — 10ml / 30ml ခွဲရောင်း** — owner confirmed meaning. Start tomorrow.
+   - Meaning: full-size bottles can also be sold as decants (split) — 10ml and 30ml.
+   - Page changes needed: buttons and options on the page so the customer can pick 10ml or 30ml.
+   - To decide before building: price for each size per product, stock handling (1 full bottle = how many decants), bottle/decant stock, admin inputs for decant sizes and prices.
