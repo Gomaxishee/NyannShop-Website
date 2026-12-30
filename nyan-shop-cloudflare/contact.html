@@ -46,18 +46,32 @@
       animation:gxPulse 7s ease-in-out infinite;
     }
     .gx-arm{
-      border-radius:50%;filter:blur(15px);
+      border-radius:50%;filter:blur(10px);
       background:conic-gradient(from 0deg,
-        transparent 0 6%,rgba(140,245,200,.50) 10%,transparent 20%,
-        rgba(214,180,110,.42) 27%,transparent 38%,rgba(180,255,225,.46) 47%,transparent 58%,
-        rgba(80,210,160,.46) 67%,transparent 78%,rgba(244,213,141,.36) 86%,transparent 96%);
-      -webkit-mask:radial-gradient(circle,#000 8%,rgba(0,0,0,.75) 34%,transparent 68%);
-      mask:radial-gradient(circle,#000 8%,rgba(0,0,0,.75) 34%,transparent 68%);
+        transparent 0 5%,rgba(150,250,205,.78) 9%,rgba(120,235,190,.30) 13%,transparent 18%,
+        rgba(232,200,130,.68) 25%,rgba(201,164,92,.26) 29%,transparent 34%,
+        rgba(190,255,230,.72) 45%,rgba(150,240,205,.28) 49%,transparent 54%,
+        rgba(95,220,170,.72) 65%,rgba(53,185,141,.26) 69%,transparent 74%,
+        rgba(250,225,160,.60) 85%,rgba(244,213,141,.24) 89%,transparent 94%);
+      -webkit-mask:radial-gradient(circle,#000 10%,rgba(0,0,0,.85) 36%,transparent 72%);
+      mask:radial-gradient(circle,#000 10%,rgba(0,0,0,.85) 36%,transparent 72%);
       animation:gxSpin 46s linear infinite;
     }
     .gx-arm.b{
-      transform:scale(.72) scaleY(.86);opacity:.8;filter:blur(14px);
+      transform:scale(.72) scaleY(.86);opacity:.9;filter:blur(9px);
       animation-duration:32s;animation-direction:reverse;
+    }
+    .gx-arm.c{
+      transform:scale(1.14) scaleY(.82);opacity:.6;filter:blur(4px);
+      background:conic-gradient(from 20deg,
+        transparent 0 7%,rgba(230,255,242,.85) 10%,transparent 13%,
+        transparent 24%,rgba(255,236,180,.75) 27%,transparent 30%,
+        transparent 43%,rgba(225,255,240,.80) 46%,transparent 49%,
+        transparent 62%,rgba(160,245,205,.78) 65%,transparent 68%,
+        transparent 83%,rgba(255,236,180,.68) 86%,transparent 89%);
+      -webkit-mask:radial-gradient(circle,transparent 6%,#000 22%,rgba(0,0,0,.7) 44%,transparent 68%);
+      mask:radial-gradient(circle,transparent 6%,#000 22%,rgba(0,0,0,.7) 44%,transparent 68%);
+      animation:gxSpin 70s linear infinite reverse;
     }
     .gx-core{
       inset:auto;left:50%;top:50%;width:16%;aspect-ratio:1;border-radius:50%;
@@ -244,6 +258,7 @@
       <span class="gx gx-glow"></span>
       <span class="gx gx-arm"></span>
       <span class="gx gx-arm b"></span>
+      <span class="gx gx-arm c"></span>
       <span class="gx gx-stars"></span>
       <span class="gx gx-core"></span>
       <span class="gx-shoot s1"></span>
