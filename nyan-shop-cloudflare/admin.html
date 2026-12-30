@@ -130,6 +130,18 @@
       </div>
 
       <div id="productsTab" class="hidden">
+        <div class="zone" id="promoBox">
+          <div class="formgrid">
+            <div><label for="pTitle">Sale title</label><input type="text" id="pTitle" maxlength="60" placeholder="Happy New Year Sale" /></div>
+            <div><label for="pEnds">Sale ends (optional)</label><input type="datetime-local" id="pEnds" /></div>
+          </div>
+          <div class="row">
+            <button type="button" id="promoSave">Save sale</button>
+            <button type="button" class="danger" id="promoEnd">End sale now</button>
+            <span class="msg" id="promoMsg" style="margin-top:0"></span>
+          </div>
+          <p class="hint">Type a sale price on a product to show the old price crossed out and the sale strip on the home page. When the end time passes, or when you tap End sale now, the shop goes back to its normal prices and layout. Leave the end time empty to run the sale until you end it.</p>
+        </div>
         <div class="tabs" style="margin-bottom:10px">
           <button type="button" id="addToggle">＋ Add new product</button>
         </div>
@@ -353,6 +365,7 @@
           '<div><h3>' + esc(p.name) + (off ? '<span class="tag-off">Hidden</span>' : '') + '</h3><div class="meta">' + esc(p.type) + ' · ' + esc(p.size) + ' · ' + stockNote + '</div></div>' +
           '<div class="fields">' +
             '<div class="field"><label>Price (Ks)</label><input type="number" min="0" step="500" data-price="' + esc(p.id) + '" value="' + p.price + '" /></div>' +
+            '<div class="field"><label>Sale price (Ks)</label><input type="number" min="0" step="500" data-sale="' + esc(p.id) + '" placeholder="No sale" value="' + (p.salePrice || '') + '" /></div>' +
             '<div class="field"><label>Stock</label><div class="stepper">' +
               '<button type="button" class="step" data-step="-1" data-id="' + esc(p.id) + '" aria-label="Less stock">−</button>' +
               '<input type="number" min="0" step="1" data-stock="' + esc(p.id) + '" value="' + stock + '" />' +
@@ -447,6 +460,22 @@
       }
     }
 
+    function toLocalInput(iso) {
+      if (!iso) return '';
+      var d = new Date(iso);
+      if (isNaN(d.getTime())) return '';
+      function pad(n) { return (n < 10 ? '0' : '') + n; }
+      return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+    }
+
+    function fillPromoForm(promo) {
+      var titleEl = $('#pTitle');
+      var endsEl = $('#pEnds');
+      if (!titleEl || !endsEl) return;
+      titleEl.value = (promo && promo.title) || '';
+      endsEl.value = toLocalInput(promo && promo.ends);
+    }
+
     async function loadProducts() {
       listEl.innerHTML = '<p class="muted-note">Loading…</p>';
       try {
@@ -454,6 +483,7 @@
         if (handleAuthError(r)) return;
         if (!r.data.ok) { listEl.innerHTML = '<p class="msg err">' + errText(r.data.error) + '</p>'; return; }
         productsLoaded = true;
+        fillPromoForm(r.data.promo);
         renderProducts(r.data.products);
       } catch (e) {
         listEl.innerHTML = '<p class="msg err">Connection problem. Please try again.</p>';
@@ -462,24 +492,29 @@
 
     async function saveProduct(id, btn) {
       var priceEl = listEl.querySelector('[data-price="' + id + '"]');
+      var saleEl = listEl.querySelector('[data-sale="' + id + '"]');
       var stockEl = listEl.querySelector('[data-stock="' + id + '"]');
       var statusEl = listEl.querySelector('[data-status="' + id + '"]');
       var price = Math.floor(Number(priceEl.value));
       var stock = Math.floor(Number(stockEl.value));
+      var saleRaw = saleEl ? saleEl.value.trim() : '';
+      var sale = saleRaw === '' ? null : Math.floor(Number(saleRaw));
       if (!(price >= 0) || !(stock >= 0)) { statusEl.textContent = 'Invalid number'; return false; }
+      if (sale !== null && !(sale > 0 && sale < price)) { statusEl.textContent = 'Sale price must be lower than the price'; return false; }
       btn.disabled = true;
       statusEl.textContent = 'Saving…';
       try {
         var r = await api('/api/admin/products/' + encodeURIComponent(id), {
           method: 'PUT',
-          body: JSON.stringify({ price: price, stock: stock })
+          body: JSON.stringify({ price: price, stock: stock, salePrice: sale })
         });
         if (handleAuthError(r)) return false;
         if (!r.data.ok) { statusEl.textContent = 'Not saved: ' + errText(r.data.error); }
         else {
           priceEl.value = r.data.product.price;
+          if (saleEl) saleEl.value = r.data.product.salePrice || '';
           stockEl.value = r.data.product.stock;
-          statusEl.textContent = 'Saved · ' + money(r.data.product.price) + ' · ' + r.data.product.stock + ' in stock';
+          statusEl.textContent = 'Saved · ' + money(r.data.product.price) + (r.data.product.salePrice ? ' · sale ' + money(r.data.product.salePrice) : '') + ' · ' + r.data.product.stock + ' in stock';
           btn.disabled = false;
           return true;
         }
@@ -521,6 +556,57 @@
       if (!inp || !inp.files || !inp.files[0]) return;
       changePhoto(inp.dataset.photo, inp.files[0]);
       inp.value = '';
+    });
+
+    /* ----- promotion ----- */
+
+    $('#promoSave').addEventListener('click', async function () {
+      var msg = $('#promoMsg');
+      var title = $('#pTitle').value.trim();
+      if (title.length < 2) { msg.textContent = 'Please type a sale title.'; return; }
+      var endsVal = $('#pEnds').value;
+      var ends = '';
+      if (endsVal) {
+        var d = new Date(endsVal);
+        if (isNaN(d.getTime())) { msg.textContent = 'Please check the end time.'; return; }
+        ends = d.toISOString();
+      }
+      var btn = this;
+      btn.disabled = true;
+      msg.textContent = 'Saving…';
+      try {
+        var r = await api('/api/admin/promo', {
+          method: 'PUT',
+          body: JSON.stringify({ title: title, ends: ends })
+        });
+        btn.disabled = false;
+        if (handleAuthError(r)) return;
+        if (!r.data.ok) { msg.textContent = 'Not saved: ' + errText(r.data.error); return; }
+        fillPromoForm(r.data.promo);
+        msg.textContent = 'Sale saved · ' + (r.data.promo.active ? 'running now' : 'not running (the end time has passed)');
+      } catch (err) {
+        btn.disabled = false;
+        msg.textContent = 'Connection problem. Try again.';
+      }
+    });
+
+    $('#promoEnd').addEventListener('click', async function () {
+      if (!confirm('End the sale now? All sale prices go back to normal prices.')) return;
+      var msg = $('#promoMsg');
+      var btn = this;
+      btn.disabled = true;
+      msg.textContent = 'Ending…';
+      try {
+        var r = await api('/api/admin/promo/end', { method: 'POST' });
+        btn.disabled = false;
+        if (handleAuthError(r)) return;
+        if (!r.data.ok) { msg.textContent = 'Not ended: ' + errText(r.data.error); return; }
+        await loadProducts();
+        msg.textContent = 'Sale ended. Normal prices are back.';
+      } catch (err) {
+        btn.disabled = false;
+        msg.textContent = 'Connection problem. Try again.';
+      }
     });
 
     /* ----- add new product ----- */

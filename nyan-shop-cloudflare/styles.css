@@ -104,6 +104,26 @@ section{scroll-margin-top:86px}
   transition:background .35s ease,box-shadow .35s ease,padding .35s ease;
 }
 .topbar.scrolled{background:rgba(6,37,28,.94);box-shadow:0 10px 30px -18px rgba(0,0,0,.7)}
+/* sale strip under the header */
+.promo-bar{
+  display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px 10px;
+  padding:9px clamp(16px,5vw,64px);
+  background:linear-gradient(90deg,#0a3528,#147a5a 46%,#0a3528);
+  color:#f6ecd0;font-size:.84rem;letter-spacing:.08em;text-align:center;
+  border-bottom:1px solid rgba(244,213,141,.35);
+  position:relative;overflow:hidden;
+}
+.promo-bar::before{
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.16) 50%,transparent 70%);
+  transform:translateX(-100%);animation:liqShine 4.6s ease-in-out infinite;
+}
+.promo-bar b{
+  font-family:var(--font-display);font-size:1.12rem;font-weight:700;letter-spacing:.04em;
+  color:var(--gold-light);position:relative;z-index:1;
+}
+.promo-note{font-size:.76rem;letter-spacing:.1em;text-transform:uppercase;color:#d6f3e5;position:relative;z-index:1}
+.promo-spark{color:var(--gold-light);font-size:.8rem;position:relative;z-index:1;animation:twinkle 2.4s ease-in-out infinite}
 .brand{display:flex;align-items:center;gap:11px;flex:0 0 auto}
 .brand-mark{display:grid;place-items:center;transition:transform .5s ease}
 .brand:hover .brand-mark{transform:rotate(-12deg) scale(1.06)}
@@ -354,6 +374,15 @@ section{scroll-margin-top:86px}
 .card-top{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
 .card-top h3{font-family:var(--font-display);font-weight:600;font-size:1.5rem;line-height:1.15;color:var(--jade-900)}
 .card-price{font-weight:500;font-size:.95rem;color:var(--jade-700);white-space:nowrap;letter-spacing:.02em}
+.card-price.on-sale{display:flex;flex-direction:column;align-items:flex-end;line-height:1.2;color:#a87a28}
+.card-price s{font-size:.78rem;font-weight:400;color:#9db0a8;letter-spacing:0}
+.sale-tag{
+  position:absolute;right:12px;top:12px;z-index:2;
+  padding:5px 10px;border-radius:999px;font-size:.68rem;font-weight:600;letter-spacing:.08em;
+  background:linear-gradient(135deg,#f6d98a,#c9a45c);color:#2a1c00;
+  border:1px solid rgba(255,255,255,.55);box-shadow:0 8px 16px -8px rgba(0,0,0,.55);
+}
+.product-card.on-sale{border-color:rgba(201,164,92,.45)}
 .sold-tag{position:absolute;left:12px;bottom:12px;padding:5px 12px;border-radius:999px;font-size:.68rem;letter-spacing:.12em;text-transform:uppercase;background:rgba(6,37,28,.78);color:#f4f9f6;border:1px solid rgba(214,243,229,.4)}
 .product-card.sold-out img{opacity:.55;filter:grayscale(.35)}
 .product-card.sold-out .card-quick{display:none}
@@ -518,6 +547,7 @@ section{scroll-margin-top:86px}
 .qty.small button{width:26px;height:26px;font-size:1rem}
 .qty.small span{min-width:24px;font-size:.85rem}
 .detail-price{font-family:var(--font-detail-head);font-weight:700;font-size:1.6rem;color:var(--jade-800)}
+.detail-price s{font-size:.95rem;font-weight:400;color:#9db0a8;margin-right:8px;font-family:var(--font-body)}
 .detail-hint{margin-top:10px;font-size:.78rem;color:#8aa198;text-align:center;letter-spacing:.03em}
 
 /* ==========================================================
@@ -1088,6 +1118,9 @@ section{scroll-margin-top:86px}
   .card-top{flex-direction:column;gap:2px}
   .card-top h3{font-size:1.25rem}
   .card-price{font-size:.86rem}
+  .card-price.on-sale{align-items:flex-start}
+  .promo-bar{padding:8px 14px;font-size:.78rem}
+  .promo-bar b{font-size:1rem}
   .card-notes{font-size:.78rem}
   .card-size{font-size:.68rem}
   .card-badge{left:10px;top:10px;font-size:.6rem;padding:4px 9px}

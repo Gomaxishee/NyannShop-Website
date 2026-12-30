@@ -55,6 +55,7 @@ const state = {
   detailId: null,
   detailQty: 1,
   pay: '',
+  promo: { active: false, title: '', ends: '' },
   delivery: { freeOver: 200000, zones: [], region: '', township: '', zone: null }
 };
 
@@ -76,6 +77,9 @@ async function loadProducts() {
     if (!res.ok) return;
     const data = await res.json();
     if (!data.ok || !Array.isArray(data.products) || !data.products.length) return;
+    if (data.promo && typeof data.promo === 'object') {
+      state.promo = { active: !!data.promo.active, title: String(data.promo.title || ''), ends: String(data.promo.ends || '') };
+    }
     PRODUCTS.splice(0, PRODUCTS.length, ...data.products);
     // drop items that are sold out, and clamp quantities to stock
     Object.keys(state.cart).forEach((id) => {
@@ -85,6 +89,30 @@ async function loadProducts() {
     });
     saveCart();
   } catch (e) { /* keep the built-in list */ }
+  renderPromo();
+}
+
+// the sale strip under the header. It only shows when the sale is running and a product has a sale price.
+function hasSale() {
+  return PRODUCTS.some((p) => p.originalPrice && p.originalPrice > p.price);
+}
+function promoRunning() {
+  return !!(state.promo && state.promo.active && state.promo.title && hasSale());
+}
+function renderPromo() {
+  const bar = $('#promoBar');
+  if (!bar) return;
+  const on = promoRunning();
+  bar.hidden = !on;
+  if (!on) return;
+  $('#promoTitle').textContent = state.promo.title;
+  const note = $('#promoNote');
+  if (state.promo.ends) {
+    const d = new Date(state.promo.ends);
+    note.textContent = isNaN(d.getTime()) ? '' : '· Ends ' + d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Asia/Yangon' });
+  } else {
+    note.textContent = '· Limited time';
+  }
 }
 
 function loadCart() {
@@ -278,11 +306,15 @@ function renderProducts(animate) {
   const grid = $('#productGrid');
   const list = filteredProducts();
   const empty = $('#emptyState');
-  grid.innerHTML = list.map((p, i) => `
-    <article class="product-card${maxQtyFor(p) < 1 ? ' sold-out' : ''}" data-id="${p.id}" tabindex="0" role="button" aria-label="View ${p.name}" style="--sd:${Math.min(i * 55, 400)}ms">
+  grid.innerHTML = list.map((p, i) => {
+    const sale = !!(p.originalPrice && p.originalPrice > p.price);
+    const off = sale ? Math.round((1 - p.price / p.originalPrice) * 100) : 0;
+    return `
+    <article class="product-card${maxQtyFor(p) < 1 ? ' sold-out' : ''}${sale ? ' on-sale' : ''}" data-id="${p.id}" tabindex="0" role="button" aria-label="View ${p.name}" style="--sd:${Math.min(i * 55, 400)}ms">
       <div class="card-media">
         <img src="${p.img}" alt="${p.name} perfume bottle" loading="lazy" />
         <span class="card-badge">${p.catLabel}</span>
+        ${sale ? `<span class="sale-tag">-${off}%</span>` : ''}
         ${maxQtyFor(p) < 1
           ? '<span class="sold-tag">Sold out</span>'
           : `<button class="card-quick" type="button" data-add="${p.id}" aria-label="Add ${p.name} to order">+</button>`}
@@ -290,13 +322,14 @@ function renderProducts(animate) {
       <div class="card-body">
         <div class="card-top">
           <h3>${p.name}</h3>
-          <span class="card-price">${money(p.price)}</span>
+          <span class="card-price${sale ? ' on-sale' : ''}">${sale ? `<s>${money(p.originalPrice)}</s>` : ''}${money(p.price)}</span>
         </div>
         <p class="card-notes">${p.notes}</p>
         <p class="card-size">${p.type} · ${p.size}</p>
       </div>
     </article>
-  `).join('');
+  `;
+  }).join('');
   empty.hidden = list.length > 0;
   if (animate) {
     grid.querySelectorAll('.product-card').forEach((card) => {
@@ -365,7 +398,8 @@ function updateDetailQty() {
   const max = maxQtyFor(p);
   state.detailQty = Math.max(0, Math.min(max, state.detailQty));
   $('#dQty').textContent = state.detailQty;
-  $('#detailPrice').textContent = money(p.price * state.detailQty);
+  const sale = !!(p.originalPrice && p.originalPrice > p.price);
+  $('#detailPrice').innerHTML = (sale ? `<s>${money(p.originalPrice * state.detailQty)}</s>` : '') + money(p.price * state.detailQty);
   $('#dQtyMinus').disabled = state.detailQty <= 1;
   $('#dQtyPlus').disabled = state.detailQty >= max;
 }

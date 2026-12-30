@@ -72,6 +72,7 @@ const rowToProduct = (r) => ({
   cat: r.cat,
   catLabel: r.cat_label,
   price: r.price,
+  salePrice: r.sale_price == null ? null : r.sale_price,
   size: r.size,
   type: r.type,
   long: r.longevity,
@@ -99,6 +100,54 @@ const rowToOrder = (r) => ({
   total: r.total,
   telegramSent: !!r.telegram_sent,
 });
+
+/* ---------- promotion (sale price) ---------- */
+
+// a sale price only counts while the promotion is running: it needs a title, and an end time
+// that is still in the future (an empty end time means the sale runs until it is ended by hand)
+async function getSettingText(env, key, fallback) {
+  try {
+    const row = await env.DB.prepare('SELECT value FROM settings WHERE key = ?').bind(key).first();
+    return row ? String(row.value) : fallback;
+  } catch (e) {
+    return fallback;
+  }
+}
+
+async function setSettingText(env, key, value) {
+  await env.DB.prepare(
+    'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value'
+  )
+    .bind(key, String(value))
+    .run();
+}
+
+async function promoInfo(env) {
+  const [titleRaw, endsRaw] = await Promise.all([
+    getSettingText(env, 'promo_title', ''),
+    getSettingText(env, 'promo_ends', ''),
+  ]);
+  const title = clean(titleRaw, 60);
+  const ends = String(endsRaw || '');
+  const endMs = ends ? Date.parse(ends) : NaN;
+  const active = title.length > 0 && (!ends || (Number.isFinite(endMs) && Date.now() < endMs));
+  return { active, title, ends };
+}
+
+// the price a customer pays for one product right now
+function effectivePrice(p, promo) {
+  const sale = p.salePrice;
+  if (promo && promo.active && sale != null && sale > 0 && sale < p.price) return sale;
+  return p.price;
+}
+
+// customer view: price is what they pay now, originalPrice is the old price during a sale
+function publicProduct(p, promo) {
+  const price = effectivePrice(p, promo);
+  return price === p.price
+    ? { ...p, originalPrice: null, salePrice: null }
+    : { ...p, price, originalPrice: p.price };
+}
 
 /* ---------- products in D1 ---------- */
 
@@ -410,7 +459,7 @@ function readItems(rawItems) {
 
 // look up price + stock in D1 and build the receipt lines.
 // returns { error, ... } when an item is missing or short.
-async function pickItems(env, wanted) {
+async function pickItems(env, wanted, promo) {
   const rows = await productsByIds(env, [...wanted.keys()]);
   const byId = new Map(rows.map((r) => [r.id, r]));
   const items = [];
@@ -421,9 +470,10 @@ async function pickItems(env, wanted) {
     const p = byId.get(id);
     if (!p || !p.active) return { error: 'invalid_item' };
     if (p.stock < qty) return { error: 'out_of_stock', product: p.name, available: p.stock };
-    subtotal += p.price * qty;
-    items.push({ id, qty, name: p.name, price: p.price });
-    lines.push('• ' + qty + ' × ' + p.name + ' — ' + money(p.price * qty));
+    const price = effectivePrice({ price: p.price, salePrice: p.sale_price == null ? null : p.sale_price }, promo);
+    subtotal += price * qty;
+    items.push({ id, qty, name: p.name, price });
+    lines.push('• ' + qty + ' × ' + p.name + ' — ' + money(price * qty));
   }
 
   return { items, lines, subtotal };
@@ -437,7 +487,8 @@ async function handleOrder(request, env) {
   const wanted = readItems(body.items);
   if (!customer || !wanted) return fail('invalid_order', 400);
 
-  const picked = await pickItems(env, wanted);
+  const promo = await promoInfo(env);
+  const picked = await pickItems(env, wanted, promo);
   if (picked.error === 'out_of_stock') {
     return fail('out_of_stock', 409, { product: picked.product, available: picked.available });
   }
@@ -561,7 +612,36 @@ async function handleAdminOrderUpdate(request, env, orderNo) {
 async function handleAdminList(request, env) {
   const blocked = await adminBlocked(request, env);
   if (blocked) return blocked;
-  return json({ ok: true, products: await listProducts(env, true) });
+  const [products, promo] = await Promise.all([listProducts(env, true), promoInfo(env)]);
+  return json({ ok: true, products, promo });
+}
+
+async function handleAdminPromoSave(request, env) {
+  const blocked = await adminBlocked(request, env);
+  if (blocked) return blocked;
+  const body = await readJson(request);
+  if (!body) return fail('bad_request', 400);
+  const title = clean(body.title, 60);
+  if (title.length < 2) return fail('invalid_values', 400);
+  let ends = '';
+  if (body.ends) {
+    const t = Date.parse(body.ends);
+    if (!Number.isFinite(t)) return fail('invalid_values', 400);
+    ends = new Date(t).toISOString();
+  }
+  await setSettingText(env, 'promo_title', title);
+  await setSettingText(env, 'promo_ends', ends);
+  return json({ ok: true, promo: await promoInfo(env) });
+}
+
+// end the sale at once: every product goes back to its normal price and the banner goes away
+async function handleAdminPromoEnd(request, env) {
+  const blocked = await adminBlocked(request, env);
+  if (blocked) return blocked;
+  await env.DB.prepare("UPDATE products SET sale_price = NULL, updated_at = datetime('now')").run();
+  await setSettingText(env, 'promo_title', '');
+  await setSettingText(env, 'promo_ends', '');
+  return json({ ok: true, promo: await promoInfo(env) });
 }
 
 // a product photo is either a shop asset path or an uploaded data URL
@@ -633,16 +713,29 @@ async function handleAdminUpdate(request, env, id) {
   const body = await readJson(request);
   if (!body) return fail('bad_request', 400);
 
-  const row = await env.DB.prepare('SELECT id FROM products WHERE id = ?').bind(id).first();
+  const row = await env.DB.prepare('SELECT id, price FROM products WHERE id = ?').bind(id).first();
   if (!row) return fail('not_found', 404);
 
   const sets = [];
   const vals = [];
+  let finalPrice = row.price;
   if (body.price !== undefined) {
     const price = Math.floor(Number(body.price));
     if (!(price >= 0 && price <= 100000000)) return fail('invalid_values', 400);
     sets.push('price = ?');
     vals.push(price);
+    finalPrice = price;
+  }
+  if (body.salePrice !== undefined) {
+    if (body.salePrice === null || body.salePrice === '') {
+      sets.push('sale_price = NULL');
+    } else {
+      const sale = Math.floor(Number(body.salePrice));
+      if (!(sale > 0 && sale <= 100000000)) return fail('invalid_values', 400);
+      if (finalPrice > 0 && sale >= finalPrice) return fail('invalid_values', 400);
+      sets.push('sale_price = ?');
+      vals.push(sale);
+    }
   }
   if (body.stock !== undefined) {
     const stock = Math.floor(Number(body.stock));
@@ -786,7 +879,9 @@ export default {
     try {
       if (path === '/api/products') {
         if (method !== 'GET') return fail('method_not_allowed', 405);
-        return json({ ok: true, products: await listProducts(env, false) });
+        const promo = await promoInfo(env);
+        const products = (await listProducts(env, false)).map((p) => publicProduct(p, promo));
+        return json({ ok: true, promo, products });
       }
       if (path === '/api/order') {
         if (method !== 'POST') return fail('method_not_allowed', 405);
@@ -814,6 +909,14 @@ export default {
       if (productMatch) {
         if (method !== 'PUT') return fail('method_not_allowed', 405);
         return await handleAdminUpdate(request, env, productMatch[1]);
+      }
+      if (path === '/api/admin/promo') {
+        if (method !== 'PUT') return fail('method_not_allowed', 405);
+        return await handleAdminPromoSave(request, env);
+      }
+      if (path === '/api/admin/promo/end') {
+        if (method !== 'PUT' && method !== 'POST') return fail('method_not_allowed', 405);
+        return await handleAdminPromoEnd(request, env);
       }
       if (path === '/api/admin/delivery') {
         if (method === 'GET') return await handleAdminDeliveryList(request, env);
