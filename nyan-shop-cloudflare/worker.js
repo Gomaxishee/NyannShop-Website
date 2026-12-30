@@ -2,6 +2,7 @@
 
    Shop routes:
      GET  /api/products            -> product list with price + stock (from D1)
+     GET  /api/delivery            -> delivery zones + fees and the free delivery amount
      POST /api/order               -> take stock, save order, send it to Telegram
 
    Admin routes (need the admin password in the x-admin-pass header):
@@ -10,17 +11,21 @@
      GET  /api/admin/products            -> every product (also hidden ones)
      POST /api/admin/products            -> add a new product
      PUT  /api/admin/products/:id        -> change price / stock / photo / hidden
+     GET  /api/admin/delivery            -> every delivery zone + free delivery amount
+     POST /api/admin/delivery            -> add a delivery zone
+     PUT  /api/admin/delivery/:id        -> change a zone (name / fee / townships / hidden)
+     DELETE /api/admin/delivery/:id      -> remove a zone
+     PUT  /api/admin/delivery/settings   -> change the free delivery amount
 
    Bindings / secrets:
      ASSETS              static shop files
-     DB                  Cloudflare D1 database (tables: products, orders, admin_login)
+     DB                  Cloudflare D1 database (tables: products, orders, delivery_zones, settings, admin_login)
      TELEGRAM_BOT_TOKEN  bot token from @BotFather
      TELEGRAM_CHAT_ID    chat id of the shop owner
      ADMIN_PASSWORD      password for the admin page
 */
 
-const DELIVERY_FEE = 3000;
-const FREE_FROM = 100000;
+const FREE_FROM = 200000; // default: free delivery at or above this item subtotal
 const MAX_BODY = 200000; // photos are sent inside the JSON body
 const MAX_QTY = 20;
 const LOW_STOCK = 2; // show a warning at or below this stock
@@ -84,7 +89,8 @@ const rowToOrder = (r) => ({
   pay: r.pay,
   name: r.name,
   phone: r.phone,
-  region: r.region,
+  township: r.region,
+  zone: r.zone || '',
   address: r.address,
   note: r.note || '',
   items: JSON.parse(r.items_json || '[]'),
@@ -145,6 +151,73 @@ async function lowStockLines(env, items) {
   return lines;
 }
 
+/* ---------- delivery zones in D1 ---------- */
+
+// a township list can come as an array or as text (one name per line, or comma separated)
+function townshipList(value) {
+  const raw = Array.isArray(value) ? value : String(value == null ? '' : value).split(/[\n,;]+/);
+  const seen = [];
+  for (const item of raw.slice(0, 400)) {
+    const name = clean(item, 40);
+    if (name && !seen.some((s) => s.toLowerCase() === name.toLowerCase())) seen.push(name);
+  }
+  return seen.slice(0, 200);
+}
+
+function rowToZone(r) {
+  let townships = [];
+  try {
+    const list = JSON.parse(r.townships || '[]');
+    if (Array.isArray(list)) townships = list.map(String);
+  } catch (e) {
+    townships = townshipList(r.townships);
+  }
+  return { id: r.id, name: r.name, fee: r.fee, townships, sort: r.sort, active: !!r.active };
+}
+
+async function listZones(env, includeHidden) {
+  const sql = includeHidden
+    ? 'SELECT * FROM delivery_zones ORDER BY sort'
+    : 'SELECT * FROM delivery_zones WHERE active = 1 ORDER BY sort';
+  const { results } = await env.DB.prepare(sql).all();
+  return (results || []).map(rowToZone);
+}
+
+async function getSetting(env, key, fallback) {
+  const row = await env.DB.prepare('SELECT value FROM settings WHERE key = ?').bind(key).first();
+  const n = row ? parseInt(row.value, 10) : NaN;
+  return Number.isFinite(n) && n >= 0 ? n : fallback;
+}
+
+async function setSetting(env, key, value) {
+  await env.DB.prepare(
+    'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value'
+  )
+    .bind(key, String(value))
+    .run();
+}
+
+async function deliveryConfig(env) {
+  const [freeOver, zones] = await Promise.all([
+    getSetting(env, 'free_over', FREE_FROM).catch(() => FREE_FROM),
+    listZones(env, false).catch(() => []),
+  ]);
+  return { freeOver, zones };
+}
+
+// find the zone for the chosen township (or the zone name itself when it has no list)
+function findZone(zones, township) {
+  const want = String(township || '').trim().toLowerCase();
+  if (!want) return null;
+  for (const z of zones) {
+    if (z.townships.some((t) => t.toLowerCase() === want)) return z;
+  }
+  for (const z of zones) {
+    if (!z.townships.length && z.name.toLowerCase() === want) return z;
+  }
+  return null;
+}
+
 /* ---------- orders in D1 ---------- */
 
 async function getOrder(env, orderNo) {
@@ -182,15 +255,16 @@ async function saveOrder(env, order) {
     const orderNo = tryNo === 0 ? order.orderNo : await nextInvoiceNo(env);
     try {
       await env.DB.prepare(
-        "INSERT INTO orders (order_no, status, pay, name, phone, region, address, note, items_json, subtotal, delivery, total, telegram_sent) " +
-          "VALUES (?, 'new', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)"
+        "INSERT INTO orders (order_no, status, pay, name, phone, region, zone, address, note, items_json, subtotal, delivery, total, telegram_sent) " +
+          "VALUES (?, 'new', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)"
       )
         .bind(
           orderNo,
           order.pay,
           order.customer.name,
           order.customer.phone,
-          order.customer.region,
+          order.customer.township,
+          order.zone,
           order.customer.address,
           order.customer.note,
           JSON.stringify(order.items),
@@ -269,13 +343,13 @@ function orderMessage(order, picked, lowStock) {
     ...picked.lines,
     '',
     'Subtotal: ' + money(picked.subtotal),
-    'Delivery: ' + (picked.delivery === 0 ? 'Free' : money(picked.delivery)),
+    'Delivery: ' + (picked.delivery === 0 ? 'Free' : money(picked.delivery) + ' · ' + order.zone),
     'Total: ' + money(picked.total),
     'Payment: ' + order.pay,
     '',
     'Name: ' + c.name,
     'Phone: ' + c.phone,
-    'City: ' + c.region,
+    'Township: ' + c.township + (order.zone ? ' (' + order.zone + ')' : ''),
     'Address: ' + c.address,
   ];
   if (c.note) lines.push('Note: ' + c.note);
@@ -305,14 +379,14 @@ function readCustomer(body) {
   const customer = {
     name: clean(body.name, 80),
     phone: clean(body.phone, 30),
-    region: clean(body.region, 50),
+    township: clean(body.township != null ? body.township : body.region, 60),
     address: clean(body.address, 300),
     note: clean(body.note, 200),
   };
   const ok =
     customer.name.length >= 2 &&
     customer.phone.replace(/\D/g, '').length >= 7 &&
-    customer.region.length > 0 &&
+    customer.township.length > 0 &&
     customer.address.length >= 6;
   return ok ? customer : null;
 }
@@ -350,8 +424,7 @@ async function pickItems(env, wanted) {
     lines.push('• ' + qty + ' × ' + p.name + ' — ' + money(p.price * qty));
   }
 
-  const delivery = subtotal >= FREE_FROM ? 0 : DELIVERY_FEE;
-  return { items, lines, subtotal, delivery, total: subtotal + delivery };
+  return { items, lines, subtotal };
 }
 
 async function handleOrder(request, env) {
@@ -368,6 +441,14 @@ async function handleOrder(request, env) {
   }
   if (picked.error) return fail('invalid_item', 400);
 
+  // the delivery fee always comes from the database, never from the browser
+  const cfg = await deliveryConfig(env);
+  const zone = findZone(cfg.zones, customer.township);
+  if (!zone) return fail('invalid_delivery', 400);
+  picked.zone = zone;
+  picked.delivery = picked.subtotal >= cfg.freeOver ? 0 : zone.fee;
+  picked.total = picked.subtotal + picked.delivery;
+
   if (!(await takeStock(env, picked.items))) return fail('out_of_stock', 409);
 
   const pay = clean(body.pay, 40) || 'Cash on Delivery';
@@ -377,6 +458,7 @@ async function handleOrder(request, env) {
       orderNo: await nextInvoiceNo(env),
       pay,
       customer,
+      zone: zone.name,
       items: picked.items,
       subtotal: picked.subtotal,
       delivery: picked.delivery,
@@ -390,7 +472,7 @@ async function handleOrder(request, env) {
   // The order is saved now. Telegram is only a notice; if it fails,
   // the owner still sees the order in the admin page.
   const lowStock = await lowStockLines(env, picked.items);
-  const sent = await sendTelegram(env, orderMessage({ orderNo, pay, customer }, picked, lowStock));
+  const sent = await sendTelegram(env, orderMessage({ orderNo, pay, customer, zone: zone.name }, picked, lowStock));
   if (sent) {
     await env.DB.prepare('UPDATE orders SET telegram_sent = 1 WHERE order_no = ?').bind(orderNo).run();
   }
@@ -588,6 +670,109 @@ async function handleAdminUpdate(request, env, id) {
   return json({ ok: true, product: rowToProduct(updated) });
 }
 
+/* ---------- admin: delivery zones ---------- */
+
+// read and check the fields that are in the body. Returns null when a value is bad.
+function readZoneValues(body) {
+  const out = {};
+  if (body.name !== undefined) {
+    const name = clean(body.name, 40);
+    if (name.length < 2) return null;
+    out.name = name;
+  }
+  if (body.fee !== undefined) {
+    const fee = Math.floor(Number(body.fee));
+    if (!(fee >= 0 && fee <= 200000)) return null;
+    out.fee = fee;
+  }
+  if (body.townships !== undefined) {
+    const list = townshipList(body.townships);
+    if (list.reduce((n, t) => n + t.length + 1, 0) > 6000) return null;
+    out.townships = list;
+  }
+  if (body.active !== undefined) out.active = Number(body.active) ? 1 : 0;
+  return out;
+}
+
+async function handleAdminDeliveryList(request, env) {
+  const blocked = await adminBlocked(request, env);
+  if (blocked) return blocked;
+  const [freeOver, zones] = await Promise.all([getSetting(env, 'free_over', FREE_FROM), listZones(env, true)]);
+  return json({ ok: true, freeOver, zones });
+}
+
+async function handleAdminDeliveryCreate(request, env) {
+  const blocked = await adminBlocked(request, env);
+  if (blocked) return blocked;
+
+  const body = await readJson(request);
+  if (!body) return fail('bad_request', 400);
+  const vals = readZoneValues({ name: body.name, fee: body.fee, townships: body.townships || '' });
+  if (!vals || vals.name === undefined || vals.fee === undefined) return fail('invalid_values', 400);
+
+  const top = await env.DB.prepare('SELECT COALESCE(MAX(sort), 0) AS m FROM delivery_zones').first();
+  const sort = ((top && top.m) || 0) + 1;
+  for (let tryNo = 0; tryNo < 5; tryNo++) {
+    const id = 'z' + randomCode(5).toLowerCase();
+    try {
+      await env.DB.prepare(
+        'INSERT INTO delivery_zones (id, name, fee, townships, sort, active) VALUES (?, ?, ?, ?, ?, 1)'
+      )
+        .bind(id, vals.name, vals.fee, JSON.stringify(vals.townships), sort)
+        .run();
+      const created = await env.DB.prepare('SELECT * FROM delivery_zones WHERE id = ?').bind(id).first();
+      return json({ ok: true, zone: rowToZone(created) });
+    } catch (e) {
+      // id already used; try another one
+    }
+  }
+  return fail('db_error', 500);
+}
+
+async function handleAdminDeliveryUpdate(request, env, id) {
+  const blocked = await adminBlocked(request, env);
+  if (blocked) return blocked;
+
+  const body = await readJson(request);
+  if (!body) return fail('bad_request', 400);
+  const row = await env.DB.prepare('SELECT id FROM delivery_zones WHERE id = ?').bind(id).first();
+  if (!row) return fail('not_found', 404);
+
+  const vals = readZoneValues(body);
+  if (!vals) return fail('invalid_values', 400);
+  const sets = [];
+  const args = [];
+  if (vals.name !== undefined) { sets.push('name = ?'); args.push(vals.name); }
+  if (vals.fee !== undefined) { sets.push('fee = ?'); args.push(vals.fee); }
+  if (vals.townships !== undefined) { sets.push('townships = ?'); args.push(JSON.stringify(vals.townships)); }
+  if (vals.active !== undefined) { sets.push('active = ?'); args.push(vals.active); }
+  if (!sets.length) return fail('invalid_values', 400);
+
+  await env.DB.prepare('UPDATE delivery_zones SET ' + sets.join(', ') + ' WHERE id = ?').bind(...args, id).run();
+  const updated = await env.DB.prepare('SELECT * FROM delivery_zones WHERE id = ?').bind(id).first();
+  return json({ ok: true, zone: rowToZone(updated) });
+}
+
+async function handleAdminDeliveryDelete(request, env, id) {
+  const blocked = await adminBlocked(request, env);
+  if (blocked) return blocked;
+  const row = await env.DB.prepare('SELECT id FROM delivery_zones WHERE id = ?').bind(id).first();
+  if (!row) return fail('not_found', 404);
+  await env.DB.prepare('DELETE FROM delivery_zones WHERE id = ?').bind(id).run();
+  return json({ ok: true });
+}
+
+async function handleAdminDeliverySettings(request, env) {
+  const blocked = await adminBlocked(request, env);
+  if (blocked) return blocked;
+  const body = await readJson(request);
+  if (!body) return fail('bad_request', 400);
+  const freeOver = Math.floor(Number(body.freeOver));
+  if (!(freeOver >= 0 && freeOver <= 100000000)) return fail('invalid_values', 400);
+  await setSetting(env, 'free_over', freeOver);
+  return json({ ok: true, freeOver });
+}
+
 /* ---------- router ---------- */
 
 export default {
@@ -604,6 +789,10 @@ export default {
       if (path === '/api/order') {
         if (method !== 'POST') return fail('method_not_allowed', 405);
         return await handleOrder(request, env);
+      }
+      if (path === '/api/delivery') {
+        if (method !== 'GET') return fail('method_not_allowed', 405);
+        return json({ ok: true, ...(await deliveryConfig(env)) });
       }
       if (path === '/api/admin/orders') {
         if (method !== 'GET') return fail('method_not_allowed', 405);
@@ -623,6 +812,21 @@ export default {
       if (productMatch) {
         if (method !== 'PUT') return fail('method_not_allowed', 405);
         return await handleAdminUpdate(request, env, productMatch[1]);
+      }
+      if (path === '/api/admin/delivery') {
+        if (method === 'GET') return await handleAdminDeliveryList(request, env);
+        if (method === 'POST') return await handleAdminDeliveryCreate(request, env);
+        return fail('method_not_allowed', 405);
+      }
+      if (path === '/api/admin/delivery/settings') {
+        if (method !== 'PUT') return fail('method_not_allowed', 405);
+        return await handleAdminDeliverySettings(request, env);
+      }
+      const zoneMatch = path.match(/^\/api\/admin\/delivery\/([A-Za-z0-9_-]+)$/);
+      if (zoneMatch) {
+        if (method === 'PUT') return await handleAdminDeliveryUpdate(request, env, zoneMatch[1]);
+        if (method === 'DELETE') return await handleAdminDeliveryDelete(request, env, zoneMatch[1]);
+        return fail('method_not_allowed', 405);
       }
       if (path.startsWith('/api/')) return fail('not_found', 404);
     } catch (e) {

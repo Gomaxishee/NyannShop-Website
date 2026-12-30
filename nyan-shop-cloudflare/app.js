@@ -48,22 +48,24 @@ const PRODUCTS = [
   }
 ];
 
-const DELIVERY_FEE = 3000;
-const FREE_FROM = 100000;
-
 const state = {
   cart: loadCart(),
   filter: 'all',
   query: '',
   detailId: null,
   detailQty: 1,
-  pay: ''
+  pay: '',
+  delivery: { freeOver: 200000, zones: [], township: '', zone: null }
 };
+
+// used only when /api/delivery cannot be reached
+const FALLBACK_ZONES = [{ id: 'z1', name: 'Yangon', fee: 3000, townships: [] }];
 
 /* ---------- helpers ---------- */
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => Array.from(document.querySelectorAll(sel));
 const money = (n) => n.toLocaleString('en-US') + ' Ks';
+const escHtml = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const findProduct = (id) => PRODUCTS.find((p) => p.id === id);
 const stockOf = (p) => (typeof p.stock === 'number' ? p.stock : 20);
 const maxQtyFor = (p) => Math.max(0, Math.min(20, stockOf(p)));
@@ -104,9 +106,93 @@ function cartCount() {
 function cartSubtotal() {
   return Object.entries(state.cart).reduce((sum, [id, qty]) => sum + findProduct(id).price * qty, 0);
 }
-function deliveryFeeFor(subtotal) {
-  if (subtotal <= 0) return 0;
-  return subtotal >= FREE_FROM ? 0 : DELIVERY_FEE;
+function deliveryInfo() {
+  const sub = cartSubtotal();
+  if (sub <= 0) return { sub: 0, fee: 0, known: true, free: false };
+  if (sub >= state.delivery.freeOver) return { sub, fee: 0, known: true, free: true };
+  const zone = state.delivery.zone;
+  if (zone) return { sub, fee: zone.fee, known: true, free: false };
+  return { sub, fee: null, known: false, free: false };
+}
+
+function feeLabel(info) {
+  if (info.sub <= 0) return money(0);
+  if (info.free) return 'Free';
+  if (!info.known) return 'At checkout';
+  return money(info.fee);
+}
+
+async function loadDelivery() {
+  try {
+    const res = await fetch('/api/delivery', { cache: 'no-store' });
+    if (res.ok) {
+      const data = await res.json();
+      if (data.ok) {
+        if (Array.isArray(data.zones) && data.zones.length) state.delivery.zones = data.zones;
+        if (typeof data.freeOver === 'number') state.delivery.freeOver = data.freeOver;
+      }
+    }
+  } catch (e) { /* keep the fallback zone */ }
+  if (!state.delivery.zones.length) state.delivery.zones = FALLBACK_ZONES;
+  fillTownshipSelect();
+}
+
+function fillTownshipSelect() {
+  const sel = $('#fTownship');
+  if (!sel) return;
+  const keep = state.delivery.township;
+  sel.innerHTML = '<option value="">Choose your township</option>' + state.delivery.zones.map((z) => {
+    const list = z.townships.length ? z.townships : [z.name];
+    const opts = list.map((t) => `<option value="${escHtml(t)}">${escHtml(t)} — ${money(z.fee)}</option>`).join('');
+    return `<optgroup label="${escHtml(z.name)} · ${money(z.fee)}">${opts}</optgroup>`;
+  }).join('');
+  const names = state.delivery.zones.reduce((all, z) => all.concat(z.townships.length ? z.townships : [z.name]), []);
+  if (keep && names.includes(keep)) sel.value = keep;
+  else { sel.value = ''; state.delivery.township = ''; state.delivery.zone = null; }
+}
+
+function setTownship(value) {
+  state.delivery.township = value;
+  const want = String(value || '').toLowerCase();
+  state.delivery.zone = state.delivery.zones.find((z) => {
+    if (!want) return false;
+    const list = z.townships.length ? z.townships : [z.name];
+    return list.some((t) => t.toLowerCase() === want);
+  }) || null;
+  updateCart();
+}
+
+// the delivery calculator card in the address panel
+function renderCalc() {
+  const calc = $('#delivCalc');
+  if (!calc) return;
+  const info = deliveryInfo();
+  const zone = state.delivery.zone;
+  const freeOver = state.delivery.freeOver;
+
+  $('#calcFree').textContent = `Free over ${money(freeOver)}`;
+  $('#calcItems').textContent = money(info.sub);
+  const feeEl = $('#calcFee');
+  feeEl.textContent = feeLabel(info);
+  feeEl.classList.toggle('free', info.free);
+  $('#calcZone').textContent = zone
+    ? (zone.townships.length ? `${zone.name} · ${state.delivery.township}` : zone.name)
+    : 'Delivery calculator';
+  $('#calcTotal').textContent = money(info.sub + (info.known ? info.fee : 0));
+  calc.classList.toggle('is-free', info.free);
+  calc.classList.toggle('has-zone', !!zone || info.free);
+
+  const pct = freeOver > 0 ? Math.max(0, Math.min(1, info.sub / freeOver)) : 1;
+  $('#calcBar').style.width = info.sub > 0 ? Math.max(pct * 100, 4) + '%' : '0%';
+  const note = $('#calcNote');
+  if (info.sub <= 0) note.textContent = `Free delivery on orders over ${money(freeOver)}`;
+  else if (info.free) note.textContent = 'You get free delivery ✦';
+  else note.textContent = `Add ${money(freeOver - info.sub)} more for free delivery`;
+
+  const totalEl = $('#calcTotal');
+  totalEl.classList.remove('pop');
+  void totalEl.offsetWidth;
+  totalEl.classList.add('pop');
 }
 
 let toastTimer = null;
@@ -298,23 +384,24 @@ function updateCart() {
   `).join('');
 
   const sub = cartSubtotal();
-  const fee = deliveryFeeFor(sub);
+  const info = deliveryInfo();
   $('#cartSubtotal').textContent = money(sub);
-  $('#cartDelivery').textContent = fee === 0 && sub > 0 ? 'Free' : money(fee);
-  $('#cartTotal').textContent = money(sub + fee);
+  $('#cartDelivery').textContent = feeLabel(info);
+  $('#cartTotal').textContent = money(sub + (info.known ? info.fee : 0));
   const tip = $('#cartTip');
-  if (sub > 0 && sub < FREE_FROM) {
-    tip.textContent = `Add ${money(FREE_FROM - sub)} more for free delivery`;
+  if (sub > 0 && sub < state.delivery.freeOver) {
+    tip.textContent = `Add ${money(state.delivery.freeOver - sub)} more for free delivery`;
     tip.classList.remove('free');
-  } else if (sub >= FREE_FROM) {
+  } else if (info.free) {
     tip.textContent = 'You get free delivery ✦';
     tip.classList.add('free');
   } else {
-    tip.textContent = 'Free delivery on orders over 100,000 Ks';
+    tip.textContent = `Free delivery on orders over ${money(state.delivery.freeOver)}`;
     tip.classList.remove('free');
   }
   $('#toCheckout').disabled = !hasItems;
   renderReceipt();
+  renderCalc();
 }
 
 function openCart() {
@@ -345,9 +432,8 @@ function receiptDate() {
 
 function renderReceipt() {
   const items = Object.entries(state.cart).map(([id, qty]) => ({ p: findProduct(id), qty }));
-  const sub = cartSubtotal();
-  const fee = deliveryFeeFor(sub);
-  const total = sub + fee;
+  const info = deliveryInfo();
+  const total = info.sub + (info.known ? info.fee : 0);
 
   $('#receiptItems').innerHTML = items.length
     ? items.map(({ p, qty }) => `
@@ -357,8 +443,8 @@ function renderReceipt() {
         </div>`).join('')
     : '<div class="receipt-line"><span class="rl-name">Your bag is empty</span></div>';
 
-  $('#receiptSubtotal').textContent = money(sub);
-  $('#receiptDelivery').textContent = fee === 0 && sub > 0 ? 'Free' : money(fee);
+  $('#receiptSubtotal').textContent = money(info.sub);
+  $('#receiptDelivery').textContent = feeLabel(info);
   $('#receiptTotal').textContent = money(total);
   $('#receiptDate').textContent = receiptDate();
 
@@ -417,7 +503,7 @@ function validateOrder() {
   const fields = [
     { el: $('#fName'), ok: (v) => v.trim().length >= 2, msg: 'Please enter your full name.' },
     { el: $('#fPhone'), ok: (v) => v.replace(/\D/g, '').length >= 7, msg: 'Please enter a valid phone number.' },
-    { el: $('#fRegion'), ok: (v) => v.trim() !== '', msg: 'Please choose your city or region.' },
+    { el: $('#fTownship'), ok: (v) => v.trim() !== '', msg: 'Please choose your township or city.' },
     { el: $('#fAddress'), ok: (v) => v.trim().length >= 6, msg: 'Please enter your street address.' }
   ];
   let firstBad = null;
@@ -449,9 +535,8 @@ async function placeOrder() {
   if (!validateOrder()) return;
 
   const items = Object.entries(state.cart).map(([id, qty]) => ({ id, qty }));
-  const sub = cartSubtotal();
-  const fee = deliveryFeeFor(sub);
-  const total = sub + fee;
+  const info = deliveryInfo();
+  const total = info.sub + (info.known ? info.fee : 0);
   const payLabel = selectedPaymentLabel();
   const name = $('#fName').value.trim().split(/\s+/)[0] || 'friend';
 
@@ -475,7 +560,7 @@ async function placeOrder() {
         pay: payLabel,
         name: $('#fName').value.trim(),
         phone: $('#fPhone').value.trim(),
-        region: $('#fRegion').value.trim(),
+        township: state.delivery.township,
         address: $('#fAddress').value.trim(),
         note: $('#fNote').value.trim()
       })
@@ -498,8 +583,10 @@ async function placeOrder() {
       await loadProducts();
       updateCart();
       renderProducts(true);
+    } else if (failData && failData.error === 'invalid_delivery') {
+      err.textContent = 'The delivery fee for this township changed. Please choose your township again.';
     } else {
-      err.textContent = 'Your order could not be sent. Please check your internet and try again, or call us at 09-000-000-000.';
+      err.textContent = 'Your order could not be sent. Please check your internet and try again, or contact us on Telegram @Wiy or Viber 0987654325.';
     }
     err.hidden = false;
     err.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -556,8 +643,8 @@ async function init() {
   // year
   $('#year').textContent = new Date().getFullYear();
 
-  // load products (price + stock) from the database; fall back to the built-in list
-  await loadProducts();
+  // load products (price + stock) and delivery zones from the database
+  await Promise.all([loadProducts(), loadDelivery()]);
 
   // initial render
   renderProducts(true);
@@ -677,10 +764,15 @@ async function init() {
   });
 
   // clear invalid highlight when typing
-  ['#fName', '#fPhone', '#fRegion', '#fAddress'].forEach((sel) => {
+  ['#fName', '#fPhone', '#fAddress'].forEach((sel) => {
     const el = $(sel);
     el.addEventListener('input', () => el.classList.remove('invalid'));
     el.addEventListener('change', () => el.classList.remove('invalid'));
+  });
+  const townSel = $('#fTownship');
+  townSel.addEventListener('change', () => {
+    townSel.classList.remove('invalid');
+    setTownship(townSel.value);
   });
 
   // escape key

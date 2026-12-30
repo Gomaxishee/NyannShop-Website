@@ -82,6 +82,12 @@
     .stepper input{width:68px;text-align:center}
     .step{width:38px;height:38px;padding:0;border-radius:50%;background:#fff;color:var(--jade-700);border:1px solid var(--line);font-size:1.25rem;line-height:1;display:flex;align-items:center;justify-content:center}
     .step:active{background:var(--paper)}
+    /* delivery zones */
+    .zone{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+    .zone.is-off{opacity:.6}
+    .zone .formgrid input[type=number]{max-width:none;text-align:left}
+    .zone textarea{min-height:64px;font-size:.92rem}
+    .zone .status{margin-top:0}
     @media(max-width:620px){
       .prod{grid-template-columns:48px 1fr;}
       .prod .fields{grid-column:1/-1;justify-content:space-between}
@@ -92,8 +98,8 @@
 <body>
   <div class="wrap">
     <header>
-      <h1>Nyan Perfumerie <small>Admin · orders &amp; products</small></h1>
-      <a href="/">← Back to shop</a>
+      <h1>Nyan Perfumerie <small>Admin · orders, products &amp; delivery</small></h1>
+      <span class="row"><a href="/contact.html">Contact page</a><a href="/">← Back to shop</a></span>
     </header>
 
     <section class="card" id="loginCard">
@@ -112,6 +118,7 @@
       <div class="tabs">
         <button type="button" class="tabbtn active" data-tab="orders">Orders</button>
         <button type="button" class="tabbtn" data-tab="products">Products</button>
+        <button type="button" class="tabbtn" data-tab="delivery">Delivery</button>
         <span class="spacer"></span>
         <button class="ghost" id="reloadBtn" type="button">Reload</button>
         <button class="ghost" id="logoutBtn" type="button">Lock</button>
@@ -153,6 +160,34 @@
         <p class="hint">Tap + or − to change stock. For price: type the new price, then tap Save. Use Change photo for a new picture. Use Hide to take a product off the shop (Show puts it back).</p>
         <div id="list"></div>
       </div>
+
+      <div id="deliveryTab" class="hidden">
+        <div class="addform">
+          <label for="dFree">Free delivery from (Ks of items)</label>
+          <div class="row">
+            <input type="number" id="dFree" min="0" step="1000" style="max-width:170px" />
+            <button type="button" id="dFreeSave">Save</button>
+            <span class="msg" id="dFreeMsg" style="margin-top:0"></span>
+          </div>
+        </div>
+        <div class="tabs" style="margin-bottom:10px">
+          <button type="button" id="zoneAddToggle">＋ Add zone</button>
+        </div>
+        <form id="zoneAddForm" class="addform hidden">
+          <div class="formgrid">
+            <div><label for="zName">Zone name</label><input type="text" id="zName" maxlength="40" placeholder="Zone 4" /></div>
+            <div><label for="zFee">Fee (Ks)</label><input type="number" id="zFee" min="0" step="500" value="3000" /></div>
+            <div class="full"><label for="zTowns">Townships (one per line)</label><textarea id="zTowns" placeholder="Hlaing&#10;Mayangone"></textarea></div>
+          </div>
+          <div class="row">
+            <button type="submit" id="zoneAddSave">Add zone</button>
+            <button type="button" class="ghost" id="zoneAddCancel">Cancel</button>
+          </div>
+          <p class="msg err" id="zoneAddMsg"></p>
+        </form>
+        <p class="hint">Each zone has its own fee. Type the townships in the box, one per line. If a zone has no townships (for example “Other regions”), customers pick the zone name itself. Hide takes a zone off the checkout. Orders that are already placed keep their old fee.</p>
+        <div id="zoneList"></div>
+      </div>
     </section>
   </div>
 
@@ -173,6 +208,7 @@
     var tabBtns = document.querySelectorAll('.tabbtn');
     var ordersTabEl = $('#ordersTab');
     var productsTabEl = $('#productsTab');
+    var deliveryTabEl = $('#deliveryTab');
     var tab = 'orders';
     var productsLoaded = false;
     var orders = [];
@@ -261,7 +297,7 @@
           '<div class="order-items">' + (items || '—') + '</div>' +
           '<div class="order-meta">Total: <b>' + money(o.total) + '</b> · ' + esc(o.pay) +
             (o.telegramSent ? '' : ' · <span class="warn">Telegram not sent</span>') + '</div>' +
-          '<div class="order-meta">' + esc(o.name) + ' · ' + esc(o.phone) + ' · ' + esc(o.region) + '</div>' +
+          '<div class="order-meta">' + esc(o.name) + ' · ' + esc(o.phone) + ' · ' + esc(o.township || o.region || '') + (o.zone ? ' (' + esc(o.zone) + ')' : '') + '</div>' +
           '<div class="order-meta">' + esc(o.address) + '</div>' +
           (o.note ? '<div class="order-meta">Note: ' + esc(o.note) + '</div>' : '') +
           '<div class="order-actions">' + orderActions(o) + '</div>' +
@@ -548,6 +584,142 @@
       }
     });
 
+    /* ----- delivery tab ----- */
+
+    var zones = [];
+    var freeOver = 200000;
+    var zoneListEl = $('#zoneList');
+    var freeMsg = $('#dFreeMsg');
+    var zoneAddForm = $('#zoneAddForm');
+    var zoneAddMsg = $('#zoneAddMsg');
+
+    function renderZones() {
+      if (!zones.length) { zoneListEl.innerHTML = '<p class="muted-note">No zones yet. Add one above.</p>'; return; }
+      zoneListEl.innerHTML = zones.map(function (z) {
+        var off = z.active === false;
+        return '<div class="zone' + (off ? ' is-off' : '') + '" data-id="' + esc(z.id) + '">' +
+          '<div class="formgrid">' +
+            '<div><label>Zone name</label><input type="text" maxlength="40" data-zname="' + esc(z.id) + '" value="' + esc(z.name) + '" /></div>' +
+            '<div><label>Fee (Ks)</label><input type="number" min="0" step="500" data-zfee="' + esc(z.id) + '" value="' + z.fee + '" /></div>' +
+            '<div class="full"><label>Townships · ' + z.townships.length + ' (one per line)</label><textarea rows="3" data-ztowns="' + esc(z.id) + '" placeholder="Leave empty to pick the zone name itself">' + esc(z.townships.join('\n')) + '</textarea></div>' +
+          '</div>' +
+          '<div class="row">' +
+            '<button type="button" data-zsave="' + esc(z.id) + '">Save</button>' +
+            '<button type="button" class="mini" data-ztoggle="' + esc(z.id) + '" data-active="' + (off ? '1' : '0') + '">' + (off ? 'Show' : 'Hide') + '</button>' +
+            '<button type="button" class="danger" data-zdel="' + esc(z.id) + '">Delete</button>' +
+            (off ? '<span class="tag-off">Hidden</span>' : '') +
+            '<span class="status" data-zstatus="' + esc(z.id) + '"></span>' +
+          '</div>' +
+        '</div>';
+      }).join('');
+    }
+
+    async function loadDeliveryAdmin() {
+      zoneListEl.innerHTML = '<p class="muted-note">Loading…</p>';
+      try {
+        var r = await api('/api/admin/delivery');
+        if (handleAuthError(r)) return;
+        if (!r.data.ok) { zoneListEl.innerHTML = '<p class="msg err">' + errText(r.data.error) + '</p>'; return; }
+        zones = r.data.zones;
+        freeOver = r.data.freeOver;
+        $('#dFree').value = freeOver;
+        renderZones();
+      } catch (e) {
+        zoneListEl.innerHTML = '<p class="msg err">Connection problem. Please try again.</p>';
+      }
+    }
+
+    $('#dFreeSave').addEventListener('click', async function () {
+      var val = Math.floor(Number($('#dFree').value));
+      if (!(val >= 0)) { freeMsg.textContent = 'Please check the number.'; freeMsg.className = 'msg err'; return; }
+      freeMsg.textContent = 'Saving…'; freeMsg.className = 'msg';
+      try {
+        var r = await api('/api/admin/delivery/settings', { method: 'PUT', body: JSON.stringify({ freeOver: val }) });
+        if (handleAuthError(r)) return;
+        if (!r.data.ok) { freeMsg.textContent = 'Not saved: ' + errText(r.data.error); freeMsg.className = 'msg err'; return; }
+        freeOver = r.data.freeOver;
+        $('#dFree').value = freeOver;
+        freeMsg.textContent = 'Saved · ' + money(freeOver) + ' and above = free delivery';
+        freeMsg.className = 'msg ok';
+      } catch (e) {
+        freeMsg.textContent = 'Connection problem. Please try again.'; freeMsg.className = 'msg err';
+      }
+    });
+
+    zoneListEl.addEventListener('click', async function (e) {
+      var saveBtn = e.target.closest('[data-zsave]');
+      var toggleBtn = e.target.closest('[data-ztoggle]');
+      var delBtn = e.target.closest('[data-zdel]');
+      if (!saveBtn && !toggleBtn && !delBtn) return;
+
+      var id, statusEl, body = null, method = 'PUT';
+      if (saveBtn) {
+        id = saveBtn.dataset.zsave;
+        statusEl = zoneListEl.querySelector('[data-zstatus="' + id + '"]');
+        var nameEl = zoneListEl.querySelector('[data-zname="' + id + '"]');
+        var feeEl = zoneListEl.querySelector('[data-zfee="' + id + '"]');
+        var townEl = zoneListEl.querySelector('[data-ztowns="' + id + '"]');
+        var fee = Math.floor(Number(feeEl.value));
+        if (nameEl.value.trim().length < 2) { statusEl.textContent = 'Please type a zone name.'; return; }
+        if (!(fee >= 0)) { statusEl.textContent = 'Please check the fee.'; return; }
+        body = { name: nameEl.value.trim(), fee: fee, townships: townEl.value };
+      } else if (toggleBtn) {
+        id = toggleBtn.dataset.ztoggle;
+        statusEl = zoneListEl.querySelector('[data-zstatus="' + id + '"]');
+        body = { active: toggleBtn.dataset.active === '1' ? 1 : 0 };
+      } else {
+        id = delBtn.dataset.zdel;
+        if (!confirm('Delete this zone? Orders that use it keep their old fee.')) return;
+        method = 'DELETE';
+      }
+      if (statusEl) statusEl.textContent = 'Saving…';
+      try {
+        var r = await api('/api/admin/delivery/' + encodeURIComponent(id), {
+          method: method,
+          body: method === 'DELETE' ? undefined : JSON.stringify(body)
+        });
+        if (handleAuthError(r)) return;
+        if (!r.data.ok) { if (statusEl) statusEl.textContent = 'Not saved: ' + errText(r.data.error); return; }
+        await loadDeliveryAdmin();
+      } catch (err) {
+        if (statusEl) statusEl.textContent = 'Connection problem. Try again.';
+      }
+    });
+
+    $('#zoneAddToggle').addEventListener('click', function () {
+      zoneAddForm.classList.toggle('hidden');
+      if (!zoneAddForm.classList.contains('hidden')) $('#zName').focus();
+    });
+    $('#zoneAddCancel').addEventListener('click', function () {
+      zoneAddForm.reset();
+      zoneAddMsg.textContent = '';
+      zoneAddForm.classList.add('hidden');
+    });
+    zoneAddForm.addEventListener('submit', async function (e) {
+      e.preventDefault();
+      var name = $('#zName').value.trim();
+      var fee = Math.floor(Number($('#zFee').value));
+      if (name.length < 2) { zoneAddMsg.textContent = 'Please type a zone name.'; return; }
+      if (!(fee >= 0)) { zoneAddMsg.textContent = 'Please check the fee.'; return; }
+      $('#zoneAddSave').disabled = true;
+      try {
+        var r = await api('/api/admin/delivery', {
+          method: 'POST',
+          body: JSON.stringify({ name: name, fee: fee, townships: $('#zTowns').value })
+        });
+        $('#zoneAddSave').disabled = false;
+        if (handleAuthError(r)) return;
+        if (!r.data.ok) { zoneAddMsg.textContent = 'Not saved: ' + errText(r.data.error); return; }
+        zoneAddForm.reset();
+        zoneAddMsg.textContent = '';
+        zoneAddForm.classList.add('hidden');
+        await loadDeliveryAdmin();
+      } catch (err) {
+        $('#zoneAddSave').disabled = false;
+        zoneAddMsg.textContent = 'Connection problem. Please try again.';
+      }
+    });
+
     /* ----- tabs, reload, login ----- */
 
     function setTab(name) {
@@ -557,7 +729,9 @@
       }
       ordersTabEl.classList.toggle('hidden', name !== 'orders');
       productsTabEl.classList.toggle('hidden', name !== 'products');
+      deliveryTabEl.classList.toggle('hidden', name !== 'delivery');
       if (name === 'products' && !productsLoaded) loadProducts();
+      if (name === 'delivery') loadDeliveryAdmin();
     }
 
     for (var i = 0; i < tabBtns.length; i++) {
@@ -565,7 +739,9 @@
     }
 
     $('#reloadBtn').addEventListener('click', function () {
-      if (tab === 'orders') loadOrders(); else loadProducts();
+      if (tab === 'orders') loadOrders();
+      else if (tab === 'products') loadProducts();
+      else loadDeliveryAdmin();
     });
 
     $('#logoutBtn').addEventListener('click', function () {
