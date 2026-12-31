@@ -71,6 +71,12 @@ CREATE TABLE IF NOT EXISTS admin_login (
   fails INTEGER NOT NULL DEFAULT 0,
   locked_until INTEGER NOT NULL DEFAULT 0
 );
+
+CREATE TABLE IF NOT EXISTS order_rate (
+  ip TEXT PRIMARY KEY,
+  window_start INTEGER NOT NULL,
+  count INTEGER NOT NULL DEFAULT 0
+);
 """
 st, ok, res = call("POST", "/accounts/%s/d1/database/%s/query" % (ACCT, DB), {"sql": schema})
 print("schema:", st, ok, res if not ok else "ok")

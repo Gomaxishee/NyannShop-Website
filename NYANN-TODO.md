@@ -8,6 +8,13 @@
   - Admin → Products tab → Promotion card: change title / end date, or "End sale now".
   - When sale ends, site shows original price and original layout again.
 
+## Security (Dec 31, 2026)
+- Worker မှာ security headers ထည့်ပြီး deploy လုပ်ပြီး: CSP, X-Content-Type-Options, Referrer-Policy, X-Frame-Options, HSTS.
+  - Site ရဲ့ HTML / CSS / JS / images အားလုံးမှာ headers ပါတယ်. `deploy_shop.py` မှာ `run_worker_first: True` ထည့်ထားတယ် (worker က static files ကို ဖြတ်မှ headers ရမယ်).
+  - Worker က static file ရဲ့ content-type ကို file name ကနေ ပြန်ထည့်ပေးတယ်.
+- `/api/order` rate limit: IP တစ်ခုက 10 မိနစ်အတွင်း 5 ခုသာ. ပိုလျှင် 429 `rate_limited` + `retryAfterMin`. D1 table `order_rate`.
+- ကျန်သေးတာ (owner ကိုယ်တိုင် Cloudflare dashboard မှာ): WAF ဖွင့်, Cloudflare rate limit rule (dashboard).
+
 ## နောက်လုပ်ရန် (Next)
 1. **Bundle %** — e.g. buy 2 get X% off. Not built yet.
    - Needs: admin setting for bundle qty + %, server-side calculation, "Discount" line in calculator + invoice.

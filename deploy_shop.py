@@ -80,7 +80,7 @@ for i, bucket in enumerate(buckets):
 # 2. upload worker + assets
 metadata = {
     "main_module": "worker.js",
-    "assets": {"jwt": completion, "config": {"html_handling": "auto-trailing-slash", "not_found_handling": "none"}},
+    "assets": {"jwt": completion, "config": {"html_handling": "auto-trailing-slash", "not_found_handling": "none", "run_worker_first": True}},
     "bindings": [
         {"name": "ASSETS", "type": "assets"},
         {"name": "DB", "type": "d1", "id": "92e65b88-3f51-4337-84c0-faa19692009b"},

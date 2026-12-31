@@ -31,10 +31,75 @@ const MAX_QTY = 20;
 const LOW_STOCK = 2; // show a warning at or below this stock
 const MAX_LOGIN_FAILS = 5;
 const LOGIN_LOCK_MIN = 15;
+const ORDER_LIMIT = 5; // max orders from one IP ...
+const ORDER_WINDOW_MIN = 10; // ... in this many minutes
 const ORDER_STATUSES = ['new', 'shipped', 'done', 'cancelled'];
 const CATS = { floral: 'Floral', fresh: 'Fresh', woody: 'Woody', gift: 'Gift Set' };
 const MAX_IMG = 90000; // data URL length limit for an uploaded photo
 const YANGON_SHIFT_MS = 6.5 * 3600 * 1000; // Myanmar time is UTC + 6:30
+
+/* ---------- security headers ---------- */
+
+// 'unsafe-inline' for script/style is needed: the pages use inline <style> and
+// inline <script>, and Cloudflare adds its bot-check script to the HTML.
+// Cloudflare Web Analytics is the only outside script that may load.
+const CSP = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' https://fonts.gstatic.com",
+  "img-src 'self' data: blob:",
+  "connect-src 'self' https://cloudflareinsights.com",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join('; ');
+
+const SECURITY_HEADERS = {
+  'content-security-policy': CSP,
+  'x-content-type-options': 'nosniff',
+  'referrer-policy': 'strict-origin-when-cross-origin',
+  'x-frame-options': 'DENY',
+  'strict-transport-security': 'max-age=31536000; includeSubDomains',
+};
+
+function withSecurityHeaders(response) {
+  const headers = new Headers(response.headers);
+  for (const key of Object.keys(SECURITY_HEADERS)) headers.set(key, SECURITY_HEADERS[key]);
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
+// the ASSETS binding can return a file without a content-type; set it from the file name
+const FILE_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8',
+  '.xml': 'application/xml; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+  '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
+};
+
+async function serveAsset(request, env, pathname) {
+  const res = await env.ASSETS.fetch(request);
+  const headers = new Headers(res.headers);
+  if (!headers.has('content-type')) {
+    const m = pathname.match(/\.[A-Za-z0-9]+$/);
+    headers.set('content-type', m ? (FILE_TYPES[m[0].toLowerCase()] || 'application/octet-stream') : 'text/html; charset=utf-8');
+  }
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+}
 
 /* ---------- small helpers ---------- */
 
@@ -479,7 +544,32 @@ async function pickItems(env, wanted, promo) {
   return { items, lines, subtotal };
 }
 
+// one IP can place up to ORDER_LIMIT orders in ORDER_WINDOW_MIN minutes
+async function orderRateCheck(env, ip) {
+  const now = Date.now();
+  const windowMs = ORDER_WINDOW_MIN * 60 * 1000;
+  await env.DB.prepare('DELETE FROM order_rate WHERE window_start < ?').bind(now - 24 * 3600 * 1000).run();
+  const row = await env.DB.prepare('SELECT window_start, count FROM order_rate WHERE ip = ?').bind(ip).first();
+  const live = row && now - row.window_start < windowMs;
+  if (live && row.count >= ORDER_LIMIT) {
+    return { blocked: true, retryAfterMin: Math.max(1, Math.ceil((row.window_start + windowMs - now) / 60000)) };
+  }
+  const windowStart = live ? row.window_start : now;
+  await env.DB.prepare(
+    'INSERT INTO order_rate (ip, window_start, count) VALUES (?, ?, 1) ' +
+      'ON CONFLICT(ip) DO UPDATE SET window_start = excluded.window_start, ' +
+      'count = CASE WHEN order_rate.window_start = excluded.window_start THEN order_rate.count + 1 ELSE 1 END'
+  )
+    .bind(ip, windowStart)
+    .run();
+  return { blocked: false };
+}
+
 async function handleOrder(request, env) {
+  const ip = request.headers.get('cf-connecting-ip') || 'unknown';
+  const limit = await orderRateCheck(env, ip);
+  if (limit.blocked) return fail('rate_limited', 429, { retryAfterMin: limit.retryAfterMin });
+
   const body = await readJson(request);
   if (!body) return fail('bad_request', 400);
 
@@ -870,9 +960,8 @@ async function handleAdminDeliverySettings(request, env) {
 
 /* ---------- router ---------- */
 
-export default {
-  async fetch(request, env) {
-    const url = new URL(request.url);
+async function route(request, env) {
+  const url = new URL(request.url);
     const path = url.pathname;
     const method = request.method;
 
@@ -938,6 +1027,17 @@ export default {
       return fail('server_error', 500);
     }
 
-    return env.ASSETS.fetch(request);
+    return serveAsset(request, env, path);
+}
+
+export default {
+  async fetch(request, env) {
+    let response;
+    try {
+      response = await route(request, env);
+    } catch (e) {
+      response = fail('server_error', 500);
+    }
+    return withSecurityHeaders(response);
   },
 };

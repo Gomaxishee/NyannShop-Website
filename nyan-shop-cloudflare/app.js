@@ -673,6 +673,9 @@ async function placeOrder() {
       renderProducts(true);
     } else if (failData && failData.error === 'invalid_delivery') {
       err.textContent = 'The delivery fee for this township changed. Please choose your township again.';
+    } else if (failData && failData.error === 'rate_limited') {
+      const mins = failData.retryAfterMin || 10;
+      err.textContent = `Too many orders from your connection. Please try again in ${mins} minutes, or contact us on Telegram @Wiy or Viber 0987654325.`;
     } else {
       err.textContent = 'Your order could not be sent. Please check your internet and try again, or contact us on Telegram @Wiy or Viber 0987654325.';
     }
