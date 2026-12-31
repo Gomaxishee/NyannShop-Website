@@ -8,17 +8,11 @@
   - Admin → Products tab → Promotion card: change title / end date, or "End sale now".
   - When sale ends, site shows original price and original layout again.
 
-## Admin Google login (Dec 31, 2026) — code ready, waiting for owner
-- Admin page: password box removed. It now uses "Sign in with Google" (Google Identity Services).
-- Worker env vars needed (Cloudflare dashboard, Worker `nyannhub-homepage` → Settings → Variables and Secrets):
-  - `GOOGLE_CLIENT_ID` — OAuth Web client id (ends with `.apps.googleusercontent.com`).
-  - `ADMIN_EMAIL` — the only Gmail allowed to sign in.
-- Session token: HMAC signed, 12 hours, stored in browser sessionStorage (`x-admin-session` header). Signing secret is made automatically and kept in D1 `settings` key `admin_session_secret`.
-- New API routes: `GET /api/admin/config`, `POST /api/admin/session`. Old `x-admin-pass` header and `ADMIN_PASSWORD` env are no longer used (can delete the secret in Cloudflare later).
-- CSP now allows `https://accounts.google.com` (script, style, img, connect, frame).
-- No-access screen: when a Google account that is not `ADMIN_EMAIL` signs in, the page shows a full-screen "Checking access... / Your account does not have access to the admin area." screen with a "Use another Google account" button.
-- Admin UI restyle (Dec 31, 2026): new look for `admin.html` — jade/gold brand header, centered sign-in card, pill tabs, stat cards, order cards, product cards, zone cards, focus rings, mobile layout. All ids, data attributes and API calls are the same; logic unchanged. Checked with a local mock (not live yet).
-- Not deployed yet. Next: owner adds the two env vars in Cloudflare, then run `python3 deploy_shop.py`, test Google sign-in on `/admin.html`, re-zip, commit, push.
+## Admin login + UI (Dec 31, 2026)
+- Google sign-in was dropped (Google Console is banned in the owner's country). Admin page is back to the normal password login (`ADMIN_PASSWORD` secret on the Worker, `x-admin-pass` header). Worker code = commit `7a49c21` version (no Google code, no Google in CSP).
+- Admin page has a brand-new dark jade/gold UI: left sidebar (brand, Orders/Products/Delivery, Reload, Lock, shop links), centered password sign-in card, stat cards, order cards, product cards, zone cards, mobile layout.
+- Deployed Dec 31, 2026 (deployment `6c03c01ebd32453cba167a744938d4d7`). Live check: `/admin` shows the password form, no Google button.
+- Old Google code stays in git history (`c92cc73`). D1 key `admin_session_secret` was never created.
 
 ## Security (Dec 31, 2026)
 - Worker မှာ security headers ထည့်ပြီး deploy လုပ်ပြီး: CSP, X-Content-Type-Options, Referrer-Policy, X-Frame-Options, HSTS.

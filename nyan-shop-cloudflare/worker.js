@@ -5,9 +5,7 @@
      GET  /api/delivery            -> delivery zones + fees and the free delivery amount
      POST /api/order               -> take stock, save order, send it to Telegram
 
-   Admin routes (need the signed-in session token in the x-admin-session header):
-     GET  /api/admin/config              -> Google client id for the sign-in button
-     POST /api/admin/session             -> check the Google token, give a session token
+   Admin routes (need the admin password in the x-admin-pass header):
      GET  /api/admin/orders              -> recent orders + sales summary
      PUT  /api/admin/orders/:no          -> change order status
      GET  /api/admin/products            -> every product (also hidden ones)
@@ -24,8 +22,7 @@
      DB                  Cloudflare D1 database (tables: products, orders, delivery_zones, settings, admin_login)
      TELEGRAM_BOT_TOKEN  bot token from @BotFather
      TELEGRAM_CHAT_ID    chat id of the shop owner
-     GOOGLE_CLIENT_ID    Google OAuth client id (for "Sign in with Google")
-     ADMIN_EMAIL         the only Gmail address allowed into the admin page
+     ADMIN_PASSWORD      password for the admin page
 */
 
 const FREE_FROM = 200000; // default: free delivery at or above this item subtotal
@@ -34,8 +31,6 @@ const MAX_QTY = 20;
 const LOW_STOCK = 2; // show a warning at or below this stock
 const MAX_LOGIN_FAILS = 5;
 const LOGIN_LOCK_MIN = 15;
-const SESSION_HOURS = 12; // how long an admin sign-in lasts
-const GOOGLE_CERTS_URL = 'https://www.googleapis.com/oauth2/v3/certs';
 const ORDER_LIMIT = 5; // max orders from one IP ...
 const ORDER_WINDOW_MIN = 10; // ... in this many minutes
 const ORDER_STATUSES = ['new', 'shipped', 'done', 'cancelled'];
@@ -50,12 +45,11 @@ const YANGON_SHIFT_MS = 6.5 * 3600 * 1000; // Myanmar time is UTC + 6:30
 // Cloudflare Web Analytics is the only outside script that may load.
 const CSP = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com https://accounts.google.com",
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com",
+  "script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com",
-  "img-src 'self' data: blob: https://accounts.google.com",
-  "connect-src 'self' https://cloudflareinsights.com https://accounts.google.com",
-  "frame-src 'self' https://accounts.google.com",
+  "img-src 'self' data: blob:",
+  "connect-src 'self' https://cloudflareinsights.com",
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
@@ -629,153 +623,46 @@ async function handleOrder(request, env) {
   return json({ ok: true, orderNo, total: picked.total });
 }
 
-/* ---------- admin sign-in (Google) ---------- */
+/* ---------- admin login guard ---------- */
 
-// base64url helpers (no Buffer in Workers)
-function b64urlToBytes(text) {
-  let s = String(text || '').replace(/-/g, '+').replace(/_/g, '/');
-  while (s.length % 4) s += '=';
-  const bin = atob(s);
-  const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-  return out;
-}
-
-function bytesToB64url(bytes) {
-  let bin = '';
-  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
-const adminReady = (env) => !!(env.GOOGLE_CLIENT_ID && env.ADMIN_EMAIL);
-
-let googleCerts = { keys: {}, until: 0 };
-
-async function googleCert(kid, force) {
-  const now = Date.now();
-  if (force || googleCerts.until < now || !googleCerts.keys[kid]) {
-    const res = await fetch(GOOGLE_CERTS_URL);
-    if (!res.ok) return null;
-    const data = await res.json();
-    const keys = {};
-    for (const k of data.keys || []) keys[k.kid] = k;
-    googleCerts = { keys, until: now + 3600 * 1000 };
-  }
-  return googleCerts.keys[kid] || null;
-}
-
-// check the Google ID token: signature, issuer, audience, expiry, email
-async function verifyGoogleToken(env, token) {
-  const parts = String(token || '').split('.');
-  if (parts.length !== 3) return null;
-  let head, payload;
+// The admin page sends the password as encodeURIComponent(pass),
+// because HTTP headers cannot hold characters like Burmese.
+function readAdminPass(request) {
+  const raw = request.headers.get('x-admin-pass') || '';
   try {
-    head = JSON.parse(new TextDecoder().decode(b64urlToBytes(parts[0])));
-    payload = JSON.parse(new TextDecoder().decode(b64urlToBytes(parts[1])));
+    return decodeURIComponent(raw);
   } catch (e) {
-    return null;
-  }
-  if (!head || head.alg !== 'RS256' || !head.kid) return null;
-  let jwk = await googleCert(head.kid, false);
-  if (!jwk) jwk = await googleCert(head.kid, true);
-  if (!jwk) return null;
-  try {
-    const key = await crypto.subtle.importKey(
-      'jwk',
-      { kty: jwk.kty, n: jwk.n, e: jwk.e },
-      { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
-      false,
-      ['verify']
-    );
-    const ok = await crypto.subtle.verify(
-      'RSASSA-PKCS1-v1_5',
-      key,
-      b64urlToBytes(parts[2]),
-      new TextEncoder().encode(parts[0] + '.' + parts[1])
-    );
-    if (!ok) return null;
-  } catch (e) {
-    return null;
-  }
-  const now = Math.floor(Date.now() / 1000);
-  const iss = payload.iss;
-  const aud = payload.aud;
-  const audOk = Array.isArray(aud) ? aud.includes(env.GOOGLE_CLIENT_ID) : aud === env.GOOGLE_CLIENT_ID;
-  if ((iss !== 'accounts.google.com' && iss !== 'https://accounts.google.com') || !audOk) return null;
-  if (!(typeof payload.exp === 'number' && payload.exp > now)) return null;
-  if (payload.email_verified !== true && payload.email_verified !== 'true') return null;
-  const email = String(payload.email || '').toLowerCase();
-  if (!email || email !== String(env.ADMIN_EMAIL).trim().toLowerCase()) return null;
-  return { email };
-}
-
-// random secret for signing session tokens, kept in the settings table
-async function adminSessionSecret(env) {
-  let secret = await getSettingText(env, 'admin_session_secret', '');
-  if (secret) return secret;
-  const fresh = bytesToB64url(crypto.getRandomValues(new Uint8Array(32)));
-  await env.DB.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('admin_session_secret', ?)").bind(fresh).run();
-  secret = await getSettingText(env, 'admin_session_secret', '');
-  return secret || fresh;
-}
-
-async function hmacKey(env) {
-  const secret = await adminSessionSecret(env);
-  return crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
-}
-
-async function makeSession(env, email) {
-  const exp = Math.floor(Date.now() / 1000) + SESSION_HOURS * 3600;
-  const body = bytesToB64url(new TextEncoder().encode(JSON.stringify({ email, exp })));
-  const key = await hmacKey(env);
-  const sig = bytesToB64url(new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(body))));
-  return body + '.' + sig;
-}
-
-async function readSession(env, request) {
-  const parts = String(request.headers.get('x-admin-session') || '').split('.');
-  if (parts.length !== 2) return null;
-  try {
-    const key = await hmacKey(env);
-    const ok = await crypto.subtle.verify('HMAC', key, b64urlToBytes(parts[1]), new TextEncoder().encode(parts[0]));
-    if (!ok) return null;
-    const data = JSON.parse(new TextDecoder().decode(b64urlToBytes(parts[0])));
-    if (!data || typeof data.exp !== 'number' || data.exp <= Math.floor(Date.now() / 1000)) return null;
-    if (String(data.email || '').toLowerCase() !== String(env.ADMIN_EMAIL).trim().toLowerCase()) return null;
-    return data;
-  } catch (e) {
-    return null;
+    return raw;
   }
 }
 
-// returns null when the session token is right.
+// returns null when the password is right.
+// After too many wrong tries from one IP, it locks for a short time.
 async function adminBlocked(request, env) {
-  if (!adminReady(env)) return fail('admin_not_configured', 503);
-  const session = await readSession(env, request);
-  if (!session) return fail('unauthorized', 401);
-  return null;
-}
+  if (!env.ADMIN_PASSWORD) return fail('admin_not_configured', 503);
 
-// after too many wrong sign-in tries from one IP, lock for a short time
-async function loginLocked(request, env) {
   const ip = request.headers.get('cf-connecting-ip') || 'unknown';
   const now = Math.floor(Date.now() / 1000);
   const row = await env.DB.prepare('SELECT fails, locked_until FROM admin_login WHERE ip = ?').bind(ip).first();
-  if (row && row.locked_until > now) {
-    return { locked: fail('too_many_attempts', 429, { retryAfterMin: Math.ceil((row.locked_until - now) / 60) }) };
-  }
-  return { ip, now, row };
-}
 
-async function recordLoginFail(state, env) {
-  const lockEnded = state.row && state.row.locked_until > 0 && state.row.locked_until <= state.now;
-  const fails = (state.row && !lockEnded ? state.row.fails : 0) + 1;
+  if (row && row.locked_until > now) {
+    return fail('too_many_attempts', 429, { retryAfterMin: Math.ceil((row.locked_until - now) / 60) });
+  }
+
+  if (readAdminPass(request) === env.ADMIN_PASSWORD) {
+    if (row) await env.DB.prepare('DELETE FROM admin_login WHERE ip = ?').bind(ip).run();
+    return null;
+  }
+
+  // start again after an old lock has ended
+  const lockEnded = row && row.locked_until > 0 && row.locked_until <= now;
+  const fails = (row && !lockEnded ? row.fails : 0) + 1;
   if (fails >= MAX_LOGIN_FAILS) {
     await env.DB.prepare(
       'INSERT INTO admin_login (ip, fails, locked_until) VALUES (?, ?, ?) ' +
         'ON CONFLICT(ip) DO UPDATE SET fails = excluded.fails, locked_until = excluded.locked_until'
     )
-      .bind(state.ip, fails, state.now + LOGIN_LOCK_MIN * 60)
+      .bind(ip, fails, now + LOGIN_LOCK_MIN * 60)
       .run();
     return fail('too_many_attempts', 429, { retryAfterMin: LOGIN_LOCK_MIN });
   }
@@ -783,26 +670,9 @@ async function recordLoginFail(state, env) {
     'INSERT INTO admin_login (ip, fails, locked_until) VALUES (?, ?, 0) ' +
       'ON CONFLICT(ip) DO UPDATE SET fails = ?, locked_until = 0'
   )
-    .bind(state.ip, fails, fails)
+    .bind(ip, fails, fails)
     .run();
   return fail('unauthorized', 401);
-}
-
-async function handleAdminConfig(request, env) {
-  if (!adminReady(env)) return fail('admin_not_configured', 503);
-  return json({ ok: true, googleClientId: env.GOOGLE_CLIENT_ID });
-}
-
-async function handleAdminSession(request, env) {
-  if (!adminReady(env)) return fail('admin_not_configured', 503);
-  const state = await loginLocked(request, env);
-  if (state.locked) return state.locked;
-  const body = await readJson(request);
-  const info = await verifyGoogleToken(env, body && body.credential);
-  if (!info) return recordLoginFail(state, env);
-  if (state.row) await env.DB.prepare('DELETE FROM admin_login WHERE ip = ?').bind(state.ip).run();
-  const token = await makeSession(env, info.email);
-  return json({ ok: true, email: info.email, expiresInMin: SESSION_HOURS * 60, token });
 }
 
 /* ---------- admin: orders ---------- */
@@ -1109,14 +979,6 @@ async function route(request, env) {
       if (path === '/api/delivery') {
         if (method !== 'GET') return fail('method_not_allowed', 405);
         return json({ ok: true, ...(await deliveryConfig(env)) });
-      }
-      if (path === '/api/admin/config') {
-        if (method !== 'GET') return fail('method_not_allowed', 405);
-        return await handleAdminConfig(request, env);
-      }
-      if (path === '/api/admin/session') {
-        if (method !== 'POST') return fail('method_not_allowed', 405);
-        return await handleAdminSession(request, env);
       }
       if (path === '/api/admin/orders') {
         if (method !== 'GET') return fail('method_not_allowed', 405);
